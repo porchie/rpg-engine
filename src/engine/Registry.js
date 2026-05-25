@@ -1,35 +1,74 @@
 // src/engine/Registry.js
+//
+// Central registration handler. Any entity (character, status, passive, field effect)
+// declares its hooks here. All systems are wired through one call.
+//
+// Hook types:
+//   hitHooks   — HitPipeline hooks (pre_hit, on_hit, post_hit). Ordered, cancellable.
+//   eventHooks — EventBus hooks. Broadcast reactions, unordered, no cancellation.
+//
+// To add a future system, add its hook type key here and handle it in
+// registerHooks / unregisterHooks. Nothing else needs to change.
 
-/**
- * Central registration handler.
- * Any entity (character, status, passive, field effect) declares its hooks here.
- * Systems (pipeline, eventBus, future systems) are all registered through one call.
- * 
- * Hook types:
- *   hitHooks    — pipeline hooks (pre_hit, on_hit, post_hit). Ordered, cancellable.
- *   eventHooks  — eventBus hooks. Broadcast reactions, unordered.
- * 
- * Future systems just add a new hook type key and handle it here.
- */
+import { statusRegistry } from "./StatusSystem.js";
+import { passiveRegistry } from "./PassiveRegistry.js";
 
-export function registerEntity(entity, systems, gameState) {
+function makeId(effectName, entityName) {
+  return `${effectName}__${entityName}`;
+}
+
+// Register a single named effect (status or passive) for one entity into all systems
+export function registerHooks(effectName, entity, systems, gameState, kind = "status") {
+  const def = kind === "passive"
+    ? passiveRegistry[effectName]
+    : statusRegistry[effectName];
+
+  if (!def) return;
+
+  const id = makeId(effectName, entity.name);
   const { pipeline, eventBus } = systems;
 
-  // Register all current statuses
-  for (const [statusName] of entity.statuses) {
-    registerHooks(statusName, entity, systems, gameState);
+  // Pipeline hooks
+  for (const [phase, handler] of Object.entries(def.hitHooks ?? {})) {
+    pipeline.register(phase, id, (ctx) => handler(ctx, entity, gameState));
   }
 
-  // Register passive
+  // EventBus hooks
+  for (const [event, handler] of Object.entries(def.eventHooks ?? {})) {
+    eventBus.on(event, id, (ctx) => handler(ctx, entity, gameState));
+  }
+
+  // Future systems: add new hook types here
+  // e.g. for a TurnOrderSystem:
+  // for (const [hook, handler] of Object.entries(def.turnHooks ?? {})) {
+  //   systems.turnOrder.on(hook, id, (ctx) => handler(ctx, entity, gameState));
+  // }
+}
+
+// Unregister all hooks for a named effect on one entity from all systems
+export function unregisterHooks(effectName, entity, systems) {
+  const id = makeId(effectName, entity.name);
+  systems.pipeline.unregister(id);
+  systems.eventBus.off(id);
+  // Future systems: systems.turnOrder.off(id), etc.
+}
+
+// Register everything for an entity at battle start
+export function registerEntity(entity, systems, gameState) {
+  // All current statuses (usually none at battle start, but handles pre-applied ones)
+  for (const [statusName] of entity.statuses) {
+    registerHooks(statusName, entity, systems, gameState, "status");
+  }
+
+  // Passive
   const passiveName = entity.passive?.name ?? entity.passive;
   if (passiveName) {
     registerHooks(passiveName, entity, systems, gameState, "passive");
   }
 }
 
+// Unregister everything for an entity (on KO or swap-out)
 export function unregisterEntity(entity, systems) {
-  const { pipeline, eventBus } = systems;
-
   for (const [statusName] of entity.statuses) {
     unregisterHooks(statusName, entity, systems);
   }
@@ -38,47 +77,4 @@ export function unregisterEntity(entity, systems) {
   if (passiveName) {
     unregisterHooks(passiveName, entity, systems);
   }
-}
-
-// Register a single named effect (status or passive) for one entity
-export function registerHooks(effectName, entity, systems, gameState, kind = "status") {
-  const { pipeline, eventBus } = systems;
-  const def = kind === "passive"
-    ? passiveRegistry[effectName]
-    : statusRegistry[effectName];
-
-  if (!def) return;
-
-  const id = makeId(effectName, entity.name);
-
-  // --- Pipeline hooks ---
-  for (const [phase, handler] of Object.entries(def.hitHooks ?? {})) {
-    pipeline.register(phase, id, (ctx) => {
-      handler(ctx, entity, gameState);
-    });
-  }
-
-  // --- EventBus hooks ---
-  for (const [event, handler] of Object.entries(def.eventHooks ?? {})) {
-    eventBus.on(event, id, (ctx) => {
-      handler(ctx, entity, gameState);
-    });
-  }
-
-  // --- Future systems go here ---
-  // e.g. for a TurnOrderSystem:
-  // for (const [hook, handler] of Object.entries(def.turnHooks ?? {})) {
-  //   systems.turnOrder.on(hook, id, (ctx) => handler(ctx, entity, gameState));
-  // }
-}
-
-export function unregisterHooks(effectName, entity, systems) {
-  const id = makeId(effectName, entity.name);
-  systems.pipeline.unregister(id);
-  systems.eventBus.off(id);
-  // future systems: systems.turnOrder.off(id), etc.
-}
-
-function makeId(effectName, entityName) {
-  return `${effectName}_${entityName}`;
 }

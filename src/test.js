@@ -1,38 +1,64 @@
 // src/test.js
 import { Character } from "./engine/Character.js";
 import { TurnEngine } from "./engine/TurnEngine.js";
-import { applyStatus } from "./engine/StatusSystem.js";
 
-const swordsman = new Character({
-  name: "Swordsman",
+// --- PLAYER TEAM ---
+
+const monk = new Character({
+  name: "Monk",
   level: 1,
-  stats: { hp: 1000, spd: 20, str: 25, int: 5, con: 20, res: 15 },
-  crit: { rate: 10, damage: 100 },
-  typeResists: { Ranged: 1.25, Magic: 1.25, Melee: 0.75 },
+  stats: { hp: 1100, spd: 10, str: 15, int: 5, con: 40, res: 5 },
+  crit: { rate: 5, damage: 70 },
+  typeResists: {},
+  tagResists: { Vile: 2.0, Bio: 2.0 },
+  passive: "tranquility",
+  basicAttacks: [
+    {
+      name: "Wind Palm",
+      // two hits with different stats, types, and tags each
+      hits: [
+        {
+          baseDmg: 30,
+          atkStat: "str",
+          defStat: "con",
+          types: ["Normal"],
+          tags: ["Contact", "Melee", "Front"],
+        },
+        {
+          baseDmg: 45,
+          atkStat: "int",
+          defStat: "res",
+          types: ["Wind"],
+          tags: ["Magic", "Front"],
+        },
+      ],
+    }
+  ],
+  skills: [],
+});
+
+monk.row = "front";
+
+// --- ENEMY TEAM ---
+
+const dummy = new Character({
+  name: "Dummy",
+  level: 1,
+  stats: { hp: 500, spd: 5, str: 5, int: 5, con: 10, res: 10 },
+  crit: { rate: 0, damage: 0 },
+  typeResists: {},
   tagResists: {},
   basicAttacks: [
     {
-      name: "Slash",
-      baseDmg: 50,
+      name: "Weak Slap",
+      baseDmg: 5,
       atkStat: "str",
       defStat: "con",
       types: ["Normal"],
-      tags: ["Sharp", "Front", "Melee", "Grounded"],
+      tags: ["Melee", "Front"],
     }
   ],
-  skills: [
-    {
-      name: "Heavy Strike",
-      baseDmg: 85,
-      atkStat: "str",
-      defStat: "con",
-      types: ["Normal"],
-      tags: ["Heavy", "Sharp", "Front", "Melee", "Grounded"],
-      inflicts: [{ status: "Staggered", stacks: 1 }],
-      cooldown: 2,
-      currentCd: 0,
-    }
-  ]
+  skills: [],
 });
 
 const rogue = new Character({
@@ -42,6 +68,7 @@ const rogue = new Character({
   crit: { rate: 20, damage: 150 },
   typeResists: {},
   tagResists: { Heavy: 1.5, Blunt: 1.25 },
+  passive: "high_roller",
   basicAttacks: [
     {
       name: "Sneak Attack",
@@ -52,34 +79,19 @@ const rogue = new Character({
       tags: ["Sharp", "Back", "Grounded", "Melee"],
       canTargetAnyone: true,
     }
-  ]
+  ],
+  skills: [],
 });
 
-swordsman.row = "front";
-rogue.row = "front";
+dummy.row = "front";
+rogue.row  = "back";
 
 const gameState = { fieldEffects: [] };
 
-// pass pipeline through gameState so applyStatus can reach it
-const engine = new TurnEngine([swordsman], [rogue], gameState);
-gameState.pipeline = engine.pipeline; // add this line after engine is created
+const engine = new TurnEngine([monk], [dummy, rogue], gameState);
 
-// Override pickAction just for this test
-// Swordsman: Heavy Strike on turn 1 if available, Slash after
-// Rogue: always Sneak Attack
-engine.pickAction = (entity) => {
-  if (entity === swordsman) {
-    const heavyStrike = entity.skills?.[0];
-    // use Heavy Strike if off cooldown
-    if (heavyStrike && heavyStrike.currentCd === 0) {
-      heavyStrike.currentCd = heavyStrike.cooldown;
-      return heavyStrike;
-    }
-    return entity.basicAttacks[0];
-  }
-  if (entity === rogue) {
-    return entity.basicAttacks[0];
-  }
-};
+// Monk always uses Wind Palm
+// Enemies always use their basic attack
+engine.pickAction = (entity) => entity.basicAttacks[0];
 
 engine.run();

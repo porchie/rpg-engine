@@ -1,44 +1,48 @@
+// src/engine/damage.js
+
 import { statusRegistry } from "./StatusSystem.js";
+import { passiveRegistry } from "./PassiveRegistry.js";
 
-// Each "source" of multipliers is resolved independently:
-// - Zero beats everything
-// - Take highest positive (>1), lowest resistance (0 < x < 1), and any heal (<0)
-// - All resolved sources are multiplied together at the end
-
+// ---------------------------------------------------------------
+// resolveSource — apply the pos/neg/zero rule to one source's multipliers
+//
+// Rules (per source):
+//   - Zero beats everything → return 0
+//   - Take highest positive (>1) and lowest resistance (0 < x < 1) separately
+//   - Negative means heal — take lowest (most healing)
+//   - All three are multiplied together
+// ---------------------------------------------------------------
 function resolveSource(multipliers) {
   if (multipliers.length === 0) return 1;
   if (multipliers.some(m => m === 0)) return 0;
 
-  let highestPositive = 1;
+  let highestPositive  = 1;
   let lowestResistance = 1;
-  let lowestHeal = 1; // negative means heals
+  let lowestHeal       = 1; // negative = heals
 
   for (const m of multipliers) {
-    if (m > 1)      highestPositive  = Math.max(highestPositive, m);
-    else if (m < 0) lowestHeal       = Math.min(lowestHeal, m);
-    else if (m < 1) lowestResistance = Math.min(lowestResistance, m);
+    if (m > 1)       highestPositive  = Math.max(highestPositive, m);
+    else if (m < 0)  lowestHeal       = Math.min(lowestHeal, m);
+    else if (m < 1)  lowestResistance = Math.min(lowestResistance, m);
   }
 
-  const healMult = lowestHeal < 0 ? lowestHeal : 1;
-  return highestPositive * lowestResistance * healMult;
+  return highestPositive * lowestResistance * (lowestHeal < 0 ? lowestHeal : 1);
 }
 
-// Pull out only multipliers relevant to this attack's types and tags
+// Pull out only the multipliers relevant to this attack's types and tags
 function getRelevantMultipliers(typeMap = {}, tagMap = {}, attackTypes = [], attackTags = []) {
   const mults = [];
-
   for (const type of attackTypes) {
     if (typeMap[type] !== undefined) mults.push(typeMap[type]);
   }
   for (const tag of attackTags) {
     if (tagMap[tag] !== undefined) mults.push(tagMap[tag]);
   }
-
   return mults;
 }
 
-// Collect all multiplier sources for this attack instance.
-// Each entry in the returned array is one independent source.
+// Collect all independent multiplier sources for this attack instance.
+// Each source is resolved separately, then all are multiplied together.
 function collectSources(attack, attacker, defender, gameState) {
   const sources = [];
   const { types, tags } = attack;
@@ -51,71 +55,104 @@ function collectSources(attack, attacker, defender, gameState) {
   );
 
   // 2. Each status on the defender that modifies incoming damage
-  for (const [statusName, statusData] of defender.statuses) {
+  for (const [statusName] of defender.statuses) {
     const def = statusRegistry[statusName];
     if (!def?.damageModifiers) continue;
-
-    const typeMods = def.damageModifiers.types ?? {};
-    const tagMods  = def.damageModifiers.tags  ?? {};
-    sources.push(getRelevantMultipliers(typeMods, tagMods, types, tags));
+    sources.push(
+      getRelevantMultipliers(def.damageModifiers.types ?? {}, def.damageModifiers.tags ?? {}, types, tags)
+    );
   }
 
-  // 3. Defender's passive (if it modifies incoming damage)
-  if (defender.passive?.incomingDamageModifiers) {
-    const { types: t = {}, tags: g = {} } = defender.passive.incomingDamageModifiers;
-    sources.push(getRelevantMultipliers(t, g, types, tags));
+  // 3. Defender's passive incoming damage modifiers
+  const defPassiveName = defender.passive?.name ?? defender.passive;
+  if (defPassiveName) {
+    const defPassive = passiveRegistry[defPassiveName];
+    if (defPassive?.incomingDamageModifiers) {
+      const { types: t = {}, tags: g = {} } = defPassive.incomingDamageModifiers;
+      sources.push(getRelevantMultipliers(t, g, types, tags));
+    }
   }
 
   // --- ATTACKER SIDE ---
 
-  // 4. Attacker's passive (if it modifies outgoing damage)
-  if (attacker.passive?.outgoingDamageModifiers) {
-    const { types: t = {}, tags: g = {} } = attacker.passive.outgoingDamageModifiers;
-    sources.push(getRelevantMultipliers(t, g, types, tags));
+  // 4. Attacker's passive outgoing damage modifiers
+  const atkPassiveName = attacker.passive?.name ?? attacker.passive;
+  if (atkPassiveName) {
+    const atkPassive = passiveRegistry[atkPassiveName];
+    if (atkPassive?.outgoingDamageModifiers) {
+      const { types: t = {}, tags: g = {} } = atkPassive.outgoingDamageModifiers;
+      sources.push(getRelevantMultipliers(t, g, types, tags));
+    }
   }
 
   // 5. Each status on the attacker that modifies outgoing damage
-  for (const [statusName, statusData] of attacker.statuses) {
+  for (const [statusName] of attacker.statuses) {
     const def = statusRegistry[statusName];
     if (!def?.outgoingDamageModifiers) continue;
+    sources.push(
+      getRelevantMultipliers(def.outgoingDamageModifiers.types ?? {}, def.outgoingDamageModifiers.tags ?? {}, types, tags)
+    );
+  }
 
-    const typeMods = def.outgoingDamageModifiers.types ?? {};
-    const tagMods  = def.outgoingDamageModifiers.tags  ?? {};
-    sources.push(getRelevantMultipliers(typeMods, tagMods, types, tags));
+  // 6. Attacker's temp modifiers (Tranquility bonus, trinket effects, etc.)
+  for (const mod of attacker.tempModifiers) {
+    if (mod.types || mod.tags) {
+      sources.push(getRelevantMultipliers(mod.types ?? {}, mod.tags ?? {}, types, tags));
+    }
   }
 
   // --- FIELD EFFECTS ---
 
-  // 6. Any active field effects that modify damage
-  for (const effect of gameState.fieldEffects) {
+  // 7. Active field effects
+  for (const effect of gameState.fieldEffects ?? []) {
     if (!effect.damageModifiers) continue;
-
-    const typeMods = effect.damageModifiers.types ?? {};
-    const tagMods  = effect.damageModifiers.tags  ?? {};
-    sources.push(getRelevantMultipliers(typeMods, tagMods, types, tags));
+    sources.push(
+      getRelevantMultipliers(effect.damageModifiers.types ?? {}, effect.damageModifiers.tags ?? {}, types, tags)
+    );
   }
 
   return sources;
 }
 
+// Resolves a stat expression like "str", "str+int", or "con+res+spd"
+// Each part is looked up via getStat (so buffs/debuffs apply), then summed.
+function resolveStatExpression(entity, expr) {
+  return String(expr)
+    .split("+")
+    .map(s => entity.getStat(s.trim()))
+    .reduce((a, b) => a + b, 0);
+}
+
 export function calculateDamage(attack, attacker, defender, gameState) {
-  const level = attacker.level;
-  const atkStat = attacker.getStat(attack.atkStat);
-  const defStat = defender.getStat(attack.defStat);
+  const level   = attacker.level;
+  const atkStat = resolveStatExpression(attacker, attack.atkStat) * (attack.atkStatMult ?? 1);
+  const defStat = resolveStatExpression(defender,  attack.defStat) * (attack.defStatMult ?? 1);
 
-  // Base formula
-  const base = ((level - 1) / 10 + 1) * attack.baseDmg * (atkStat / defStat);
+  // Base formula (level scaling + stat ratio)
+  let base = ((level - 1) / 10 + 1) * attack.baseDmg * (atkStat / defStat);
 
-  // Resolve each source independently, multiply all together
+  // Pre-multiplier additions (e.g. Symbiote's shield consumption)
+  if (attack.preMult) base += attack.preMult;
+
+  // baseDmgMultiplier on a tempModifier
+  for (const mod of attacker.tempModifiers) {
+    if (mod.baseDmgMultiplier) {
+      base *= mod.baseDmgMultiplier;
+      if (mod.consumeOnUse) {
+        attacker.tempModifiers = attacker.tempModifiers.filter(m => m !== mod);
+      }
+    }
+  }
+
+  // Resolve all multiplier sources and combine
   const sources = collectSources(attack, attacker, defender, gameState);
   const totalMultiplier = sources.reduce((acc, mults) => acc * resolveSource(mults), 1);
 
   let damage = base * totalMultiplier;
 
-  // Crits (applied after multipliers, not part of the source system)
+  // Crits applied last, outside the source system
   if (attack.isCrit) {
-    const critMult = 1 + (attacker.crit.damage / 100);
-    damage *= critMult;
+    damage *= 1 + (attacker.crit.damage / 100);
   }
 
   return damage;

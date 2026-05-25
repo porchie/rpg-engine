@@ -1,27 +1,78 @@
 // src/engine/TurnEngine.js
-import { calculateDamage } from "./damage.js";
-import { applyStatus, processHit, processTurnEnd } from "./StatusSystem.js";
-import { HitPipeline } from "./HitPipeline.js";
-import { makeHitContext } from "./HitContext.js";
-import { statusRegistry } from "./StatusSystem.js";
-import { passiveRegistry } from "./PassiveSystem.js";
 
+import { calculateDamage }                                    from "./damage.js";
+import { applyStatus, processTurnEnd, tryReduceStacks }        from "./StatusSystem.js";
+import { HitPipeline }                                         from "./HitPipeline.js";
+import { EventBus }                                            from "./EventBus.js";
+import { makeHitContext }                                      from "./HitContext.js";
+import { registerEntity }                                      from "./Registry.js";
+import { passiveRegistry }                                     from "./PassiveRegistry.js";
+import { TriggerSystem }                                       from "./TriggerSystem.js";
 export class TurnEngine {
   constructor(playerTeam, enemyTeam, gameState) {
-    this.teams = { player: playerTeam, enemy: enemyTeam };
+    this.teams     = { player: playerTeam, enemy: enemyTeam };
     this.gameState = gameState;
     this.globalTurn = 0;
     this.log = [];
+
+    // Systems — all effects register through these
     this.pipeline = new HitPipeline();
-    this.registerAllHooks();
+    this.eventBus = new EventBus();
+    this.systems  = { pipeline: this.pipeline, eventBus: this.eventBus };
+
+    // Make systems reachable from anywhere that has gameState
+    gameState.pipeline     = this.pipeline;
+    gameState.eventBus     = this.eventBus;
+    gameState.systems      = this.systems;
+    gameState.globalTurn   = 0;   // kept in sync with this.globalTurn
+    gameState.totalActions = 0;   // incremented each time any entity acts
+
+    // Helper so passives can get enemy lists without a direct TurnEngine reference
+    gameState.getEnemies = (entity) => this.aliveIn(this.getEnemyTeam(entity));
+    gameState.getAllies   = (entity) => this.aliveIn(this.getTeam(entity));
+
+    // Register all starting entities
+    for (const entity of this.allEntities()) {
+      registerEntity(entity, this.systems, this.gameState);
+    }
+
+    // Trigger system — wires special conditions to EventBus events
+    this.triggerSystem = new TriggerSystem(this.eventBus, this.gameState);
+    for (const entity of this.allEntities()) {
+      this.triggerSystem.register(entity);
+    }
+
+    // onBattleStart passives (Weakspotting, Symbiotic Growth, etc.)
+    this.fireBattleStart();
   }
 
   // ---------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------
 
+  printBattleSummary() {
+    this.print(`\n=== BATTLE SUMMARY ===`);
+    for (const entity of this.allEntities()) {
+      this.print(`  ${entity.name}: ${entity.totalDamageDealt} total damage dealt`);
+    }
+  }
+
+  endBattle(result) {
+    if (result === "draw") {
+      this.print(`=== DRAW: max turns reached ===`);
+    } else {
+      this.print(`\n=== ${result.toUpperCase()} TEAM WINS on turn ${this.globalTurn}! ===`);
+    }
+    this.printBattleSummary();
+    return result;
+  }
+
   allEntities() {
     return [...this.teams.player, ...this.teams.enemy];
+  }
+
+  getTeam(entity) {
+    return this.teams.player.includes(entity) ? this.teams.player : this.teams.enemy;
   }
 
   getEnemyTeam(entity) {
@@ -47,6 +98,28 @@ export class TurnEngine {
     console.log(msg);
   }
 
+  printStatuses() {
+    for (const entity of this.allEntities()) {
+      if (!this.isAlive(entity)) continue;
+      if (entity.statuses.size === 0) continue;
+      const str = [...entity.statuses.entries()]
+        .map(([name, data]) => `${name}(${data.stacks})`)
+        .join(", ");
+      this.print(`  [${entity.name} statuses]: ${str}`);
+    }
+  }
+
+  fireBattleStart() {
+    for (const entity of this.allEntities()) {
+        const passiveName = entity.passive?.name ?? entity.passive;
+        if (!passiveName) continue;
+        const def = passiveRegistry[passiveName];
+        if (!def?.onBattleStart) continue;
+        const allies = this.aliveIn(this.getTeam(entity));
+        def.onBattleStart(entity, allies, this.gameState);
+    }
+  }
+
   // ---------------------------------------------------------------
   // Targeting
   // ---------------------------------------------------------------
@@ -55,21 +128,16 @@ export class TurnEngine {
     const enemies = this.aliveIn(this.getEnemyTeam(attacker));
     if (enemies.length === 0) return null;
 
-    // Can target anyone — ignore row rules
     if (attack.canTargetAnyone) {
       return enemies[Math.floor(Math.random() * enemies.length)];
     }
 
-    // Front row must be cleared before back row is targetable
-    const frontRow = enemies.filter(e => e.row === "front");
-    const pool = frontRow.length > 0 ? frontRow : enemies;
-
-    // Respect Targeted status — draws all single target attacks
-    const taunting = pool.find(e => e.hasStatus("Targeted"));
+    const frontRow  = enemies.filter(e => e.row === "front");
+    const pool      = frontRow.length > 0 ? frontRow : enemies;
+    const taunting  = pool.find(e => e.hasStatus("Targeted"));
     if (taunting) return taunting;
 
-    // Ignore Unassuming targets if others are available
-    const visible = pool.filter(e => !e.hasStatus("Unassuming"));
+    const visible   = pool.filter(e => !e.hasStatus("Unassuming"));
     const finalPool = visible.length > 0 ? visible : pool;
 
     return finalPool[Math.floor(Math.random() * finalPool.length)];
@@ -82,22 +150,27 @@ export class TurnEngine {
   rollCrit(attacker, target, attack) {
     let rate = attacker.crit.rate;
 
-    // Staggered: next hit is always a crit
-    if (target.hasStatus("Staggered")) return true;
+    // Valiant: +10% crit chance per stack
+    const valiant = attacker.getStatus("Valiant");
+    if (valiant) rate += valiant.stacks * 10;
 
-    // Lucky rerolls for attacker
-    const lucky = attacker.getStatus("Lucky");
+    // Vulnerable on target: -25% crit resistance per stack
+    // (crit resistance starts at 0%, so Vulnerable lowers it below 0 = easier crits)
+    const vulnerable = target.getStatus("Vulnerable");
+    if (vulnerable) rate += vulnerable.stacks * 25;
+
+    // Lucky: extra rolls, take best
+    const lucky   = attacker.getStatus("Lucky");
     const unlucky = attacker.getStatus("Unlucky");
-
-    let rolls = 1 + (lucky?.stacks ?? 0);
-    let rerollUnfav = unlucky?.stacks ?? 0;
+    const rolls   = 1 + (lucky?.stacks ?? 0);
 
     let didCrit = false;
     for (let i = 0; i < rolls; i++) {
       if (Math.random() * 100 < rate) { didCrit = true; break; }
     }
+
     // Unlucky: reroll if crit succeeded, take worst
-    if (didCrit && rerollUnfav > 0) {
+    if (didCrit && (unlucky?.stacks ?? 0) > 0) {
       didCrit = Math.random() * 100 < rate;
     }
 
@@ -105,109 +178,141 @@ export class TurnEngine {
   }
 
   // ---------------------------------------------------------------
-  // Execute a single attack
+  // % Chance resolution — respects Lucky and Unlucky
+  // "% chance triggers do NOT count crits as a trigger" (char.txt)
+  // ---------------------------------------------------------------
+
+  rollChance(roller, chance) {
+    const lucky   = roller.getStatus("Lucky");
+    const unlucky = roller.getStatus("Unlucky");
+    const rolls   = 1 + (lucky?.stacks ?? 0);
+
+    // Lucky: extra rolls, take best
+    let succeeded = false;
+    for (let i = 0; i < rolls; i++) {
+      if (Math.random() * 100 < chance) { succeeded = true; break; }
+    }
+
+    // Unlucky: reroll if succeeded, take worst
+    if (succeeded && (unlucky?.stacks ?? 0) > 0) {
+      succeeded = Math.random() * 100 < chance;
+    }
+
+    if (succeeded) {
+      // Both Lucky and Unlucky lose 1 stack on a success
+      if (lucky)   tryReduceStacks(roller, "Lucky",   1, "condition", this.gameState);
+      if (unlucky) tryReduceStacks(roller, "Unlucky",  1, "condition", this.gameState);
+      this.eventBus.emit("on_chance_succeeded", { entity: roller });
+    }
+
+    return succeeded;
+  }
+
+  // ---------------------------------------------------------------
+  // Execute a single attack (handles multi-hit)
   // ---------------------------------------------------------------
 
   executeAttack(attacker, attack, target) {
-    const hits = Array.isArray(attack.baseDmg) ? attack.baseDmg : [attack.baseDmg];
+    // Resolve hits:
+    //   getHits(attacker, target, gameState) — dynamic (variable count or damage)
+    //   hits — static array of hit descriptors
+    //   fallback — wrap the attack itself as a single hit
+    const hits = typeof attack.getHits === "function"
+      ? attack.getHits(attacker, target, this.gameState)
+      : attack.hits ?? [attack];
+    const hasExplicitHits = typeof attack.getHits === "function" || attack.hits != null;
 
-    for (const baseDmg of hits) {
-        const ctx = makeHitContext(attacker, target, attack, baseDmg, this.gameState);
+    for (const hit of hits) {
+      const ctx = makeHitContext(attacker, target, hit, hit.baseDmg, this.gameState);
+      ctx.isCrit = this.rollCrit(attacker, target, hit);
 
-        // Crit roll (pipeline can override this too via on_hit)
-        ctx.isCrit = this.rollCrit(attacker, target, attack);
-
-        // Phase 1: pre_hit (Barrier, Nimble, etc.)
-        this.pipeline.run("pre_hit", ctx);
-        if (ctx.cancelled) {
-            ctx.log.forEach(m => this.print(`  ${m}`));
-            continue;
-        }
-
-        // Phase 2: on_hit modifiers (Staggered, Flash Power, etc.)
-        this.pipeline.run("on_hit", ctx);
-
-        // Calculate damage with final context values
-        ctx.damage = Math.round(
-        calculateDamage({ ...attack, baseDmg: ctx.baseDmg, isCrit: ctx.isCrit }, attacker, target, this.gameState)
-        );
-
-        target.takeDamage(ctx.damage);
-
+      // Phase 1: pre_hit — cancel/redirect (Barrier, Nimble)
+      this.pipeline.run("pre_hit", ctx);
+      if (ctx.cancelled) {
         ctx.log.forEach(m => this.print(`  ${m}`));
-        this.print(
+        continue;
+      }
+
+      // Phase 2: on_hit — modify damage/crit before calculation (Staggered, Flash Power)
+      this.pipeline.run("on_hit", ctx);
+
+      // Calculate final damage using the hit's own stat/type/tag definitions
+      ctx.damage = Math.round(
+        calculateDamage(
+          { ...hit, baseDmg: ctx.baseDmg, isCrit: ctx.isCrit },
+          attacker, target, this.gameState
+        )
+      );
+
+      target.takeDamage(ctx.damage);
+      attacker.totalDamageDealt += ctx.damage;
+
+      ctx.log.forEach(m => this.print(`  ${m}`));
+      this.print(
         `  ${attacker.name} hits ${target.name} for ${ctx.damage}` +
         `${ctx.isCrit ? " (CRIT!)" : ""}` +
         ` [${target.currentHp}/${target.maxHp} HP]`
-        );
+      );
 
-        // Phase 3: post_hit reactions (Counter, Hot Spot, elemental removals, etc.)
-        this.pipeline.run("post_hit", ctx);
-        
-        //apply status
-        if (attack.inflicts) {
-            for (const { status, stacks } of attack.inflicts) {
-                applyStatus(target, status, stacks, this.gameState);
-                this.print(`  ${target.name} is inflicted with ${status} (${stacks})`);
-            }
+      // Phase 3: post_hit — reactions (Counter, Hot Spot, elemental removals)
+      this.pipeline.run("post_hit", ctx);
+
+      // Emit damage events for passives
+      this.eventBus.emit("on_damage_dealt", {
+        attacker, target, attack: hit, damage: ctx.damage, isCrit: ctx.isCrit
+      });
+      this.eventBus.emit("on_damage_taken", {
+        attacker, target, attack: hit, damage: ctx.damage, isCrit: ctx.isCrit
+      });
+
+      if (hasExplicitHits && hit.inflicts) {
+        for (const { status, stacks, chance } of hit.inflicts) {
+          if (chance === undefined || this.rollChance(attacker, chance)) {
+            applyStatus(target, status, stacks, this.gameState);
+            this.print(`  ${target.name} is inflicted with ${status} (${stacks})`);
+          }
         }
-        // Handle any queued follow-up actions (Counter, Follow-up status, etc.)
-        if (ctx.pendingActions) {
-            for (const pending of ctx.pendingActions) {
-                this.executeAttack(pending.actor, pending.attack, pending.target);
-            }
-        }
+      }
 
-        if (!this.isAlive(target)) {
-            this.print(`  ${target.name} is KO'd!`);
-            break;
-        }
-    }
-  }
+      // Execute any queued follow-up actions (Counter, Follow-up status, etc.)
+      for (const pending of ctx.pendingActions ?? []) {
+        this.executeAttack(pending.actor, pending.attack, pending.target);
+      }
 
-  registerAllHooks() {
-    // Register hooks for every entity's current statuses and passives
-    for (const entity of this.allEntities()) {
-      this.registerEntityHooks(entity);
-    }
-  }
-
-  registerEntityHooks(entity) {
-    // Status hooks
-    for (const [statusName] of entity.statuses) {
-        const def = statusRegistry[statusName];
-        def?.registerHitHooks?.(entity, this.pipeline, this.gameState);
+      if (!this.isAlive(target)) {
+        this.print(`  ${target.name} is KO'd!`);
+        break;
+      }
     }
 
-    // Passive hooks — guard against missing or hookless passives
-    const passiveName = entity.passive?.name ?? entity.passive;
-    if (!passiveName) return;
-    
-    const passiveDef = passiveRegistry[passiveName];
-    passiveDef?.registerHitHooks?.(entity, this.pipeline, this.gameState);
+    // Post-hit callback — for cleanup effects like Flamb-raze removing Burning
+    attack.onHit?.(attacker, target, this.gameState);
+
+    // Apply statuses the attack inflicts — once after all hits resolve
+    // Each entry can have an optional `chance` (0-100). No chance = always applies.
+    if (this.isAlive(target) && attack.inflicts) {
+      for (const { status, stacks, chance } of attack.inflicts) {
+        if (chance === undefined || this.rollChance(attacker, chance)) {
+          applyStatus(target, status, stacks, this.gameState);
+          this.print(`  ${target.name} is inflicted with ${status} (${stacks})`);
+        }
+      }
+    }
   }
 
   // ---------------------------------------------------------------
-  // Simple AI: just picks the first available action
-  // (replace this later with real skill selection)
+  // Default AI — override per test or replace with real AI later
+  // Checks special readiness first, then falls back to basic attack.
   // ---------------------------------------------------------------
 
   pickAction(entity) {
-    // For now, just use the first basic attack
+    // Use special if it's ready and off cooldown
+    if (entity.specialReady && entity.special && (entity.special.currentCd ?? 0) === 0) {
+      return entity.special;
+    }
     return entity.basicAttacks[0];
   }
 
-  printStatuses() {
-    for (const entity of this.allEntities()) {
-        if (!this.isAlive(entity)) continue;
-        if (entity.statuses.size === 0) continue;
-
-        const statusStr = [...entity.statuses.entries()]
-            .map(([name, data]) => `${name}(${data.stacks})`)
-            .join(", ");
-        this.print(`  [${entity.name} statuses]: ${statusStr}`);
-    }
-  }
   // ---------------------------------------------------------------
   // Turn order
   // ---------------------------------------------------------------
@@ -216,10 +321,8 @@ export class TurnEngine {
     return this.allEntities()
       .filter(e => this.isAlive(e))
       .sort((a, b) => {
-        const spdA = a.getStat("spd");
-        const spdB = b.getStat("spd");
-        if (spdA !== spdB) return spdB - spdA;
-        return Math.random() - 0.5; // random tiebreak
+        const diff = b.getStat("spd") - a.getStat("spd");
+        return diff !== 0 ? diff : Math.random() - 0.5;
       });
   }
 
@@ -233,6 +336,7 @@ export class TurnEngine {
 
     while (this.globalTurn < maxTurns) {
       this.globalTurn++;
+      this.gameState.globalTurn = this.globalTurn;
       this.print(`--- Global Turn ${this.globalTurn} ---`);
 
       const turnOrder = this.buildTurnOrder();
@@ -243,17 +347,21 @@ export class TurnEngine {
         const winner = this.checkWin();
         if (winner) {
           this.print(`\n=== ${winner.toUpperCase()} TEAM WINS on turn ${this.globalTurn}! ===`);
-          return winner;
+          return this.endBattle(winner);
         }
 
         this.printStatuses();
 
-        // Stun check
+        // Stun — skip turn
         if (entity.hasStatus("Stun")) {
           this.print(`${entity.name} is stunned and skips their turn.`);
           continue;
         }
 
+        // Emit turn start
+        this.eventBus.emit("on_turn_start", { entity });
+
+        this.gameState.currentActor = entity;
         const action = this.pickAction(entity);
         const target = this.getTarget(entity, action);
 
@@ -264,35 +372,74 @@ export class TurnEngine {
 
         this.print(`${entity.name} uses ${action.name} on ${target.name}`);
         this.executeAttack(entity, action, target);
+
+        // Track total actions for Scout trigger
+        this.gameState.totalActions = (this.gameState.totalActions ?? 0) + 1;
+        this.eventBus.emit("on_action_taken", { entity, action });
+
+        // If the action was a skill, mark it used and emit
+        if (entity.skills?.includes(action)) {
+          action.hasBeenUsed = true;
+          this.eventBus.emit("on_skill_used", { entity, skill: action });
+        }
+
+        // If the action was a special, put it on cooldown and reset the trigger
+        if (entity.special && action === entity.special) {
+          if (entity.special.cooldown) {
+            entity.special.currentCd = entity.special.cooldown + 1;
+            this.print(`  [CD] ${entity.name}: ${entity.special.name} on cooldown for ${entity.special.cooldown} turns`);
+          }
+          this.triggerSystem.resetAfterUse(entity);
+        }
+
+        // Emit KO event if target just died (needed for Paladin, Voidreaver triggers)
+        if (!this.isAlive(target)) {
+          this.eventBus.emit("on_ko", { target, attacker: entity });
+        }
       }
 
-      // End of global turn — process all statuses
+      // End of global turn
       this.print(`\n[End of Turn ${this.globalTurn}]`);
+
       for (const entity of this.allEntities()) {
         if (!this.isAlive(entity)) continue;
-        // Tick cooldowns down
-        for (const skill of entity.skills ?? []) {
-            if (entity.hasStatus("Tired")) break; // Tired freezes cooldowns
+
+        // Tick cooldowns (Tired freezes them)
+        if (!entity.hasStatus("Tired")) {
+          for (const skill of entity.skills ?? []) {
             if (skill.currentCd > 0) {
-                skill.currentCd--;
-                this.print(`  [CD] ${entity.name}: ${skill.name} now at ${skill.currentCd} turns`);
+              skill.currentCd--;
+              if (skill.currentCd > 0) {
+                this.print(`  [CD] ${entity.name}: ${skill.name} ready in ${skill.currentCd - 1} turn(s)`);
+              } else {
+                this.print(`  [CD] ${entity.name}: ${skill.name} is ready!`);
+              }
             }
+          }
+          // Tick special cooldown too
+          if (entity.special?.currentCd > 0) {
+            entity.special.currentCd--;
+            if (entity.special.currentCd === 0) {
+              this.print(`  [CD] ${entity.name}: ${entity.special.name} is ready!`);
+            }
+          }
         }
+
         processTurnEnd(entity, this.gameState);
       }
-    
+
       this.printStatuses();
 
       const winner = this.checkWin();
       if (winner) {
         this.print(`\n=== ${winner.toUpperCase()} TEAM WINS on turn ${this.globalTurn}! ===`);
-        return winner;
+        this.endBattle(winner);
       }
 
       this.print("");
     }
 
     this.print(`=== DRAW: max turns reached ===`);
-    return "draw";
+    this.endBattle("draw");
   }
 }

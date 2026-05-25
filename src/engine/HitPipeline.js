@@ -1,21 +1,15 @@
 // src/engine/HitPipeline.js
-
-// Each effect registers one or more hooks into these phases:
 //
-// "pre_hit"    — can cancel/redirect the hit (Barrier, Nimble, Dodge)
-// "on_hit"     — can modify damage (Staggered, Vulnerable, Flash Power)
-// "post_hit"   — react after damage lands (Counter, Hot Spot, status removal)
+// Phases:
+//   pre_hit  — cancel or redirect the hit (Barrier, Nimble)
+//   on_hit   — modify damage or crit before calculation (Staggered, Flash Power)
+//   post_hit — react after damage lands (Counter, Hot Spot, elemental removals)
 
 export class HitPipeline {
   constructor() {
-    this.hooks = {
-      pre_hit:  [],
-      on_hit:   [],
-      post_hit: [],
-    };
+    this.hooks = { pre_hit: [], on_hit: [], post_hit: [] };
   }
 
-  // Register a hook from any source (status, passive, field effect, etc.)
   register(phase, id, handler) {
     this.hooks[phase].push({ id, handler });
   }
@@ -27,10 +21,10 @@ export class HitPipeline {
     }
   }
 
-  run(phase, context) {
+  run(phase, ctx) {
     for (const { handler } of this.hooks[phase]) {
-      handler(context);
-      if (context.cancelled) return; // pre_hit cancels stop the chain
+      handler(ctx);
+      if (ctx.cancelled) return;
     }
   }
 }
