@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RPG Engine</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap');
+
+  :root {
+    --bg:      #0a0c10;
+    --surface: #111318;
+    --border:  #1e2330;
+    --accent:  #c8a45e;
+    --accent2: #6b8cba;
+    --danger:  #c05050;
+    --good:    #5a9e6f;
+    --text:    #d4cfc4;
+    --muted:   #6b6860;
+    --shield:  #6b8cba;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'Crimson Text', serif; font-size: 16px;
+    height: 100vh; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 20px; border-bottom: 1px solid var(--border);
+    background: var(--surface); flex-shrink: 0;
+  }
+  header h1 { font-family:'Cinzel',serif; font-size:18px; letter-spacing:3px; color:var(--accent); }
+  .header-right { display:flex; gap:10px; align-items:center; }
+  .toggle-group {
+    display:flex; align-items:center; gap:6px; cursor:pointer;
+    padding:4px 10px; border:1px solid var(--border); border-radius:3px;
+    font-size:13px; transition:border-color 0.2s;
+  }
+  .toggle-group:hover { border-color:var(--accent); }
+  .toggle-group.active { border-color:var(--accent); color:var(--accent); }
+  .toggle-dot { width:8px; height:8px; border-radius:50%; background:var(--muted); transition:background 0.2s; }
+  .toggle-group.active .toggle-dot { background:var(--accent); }
+  #turn-badge { font-family:'Cinzel',serif; font-size:13px; color:var(--muted); padding:4px 12px; border:1px solid var(--border); border-radius:3px; }
+
+  /* ── MAIN AREA ── */
+  .main { display:grid; grid-template-columns:1fr 320px; flex:1; overflow:hidden; }
+
+  /* ── LEFT SIDE ── */
+  .left { display:flex; flex-direction:column; overflow:hidden; }
+
+  /* ── SCREENS ── */
+  #screen-setup, #screen-battle { flex:1; overflow:hidden; display:none; flex-direction:column; }
+  #screen-setup.active, #screen-battle.active { display:flex; }
+
+  /* ── SETUP SCREEN ── */
+  .setup-inner {
+    flex:1; overflow-y:auto; padding:20px;
+    display:grid; grid-template-columns:1fr 1fr; gap:20px;
+  }
+  .team-setup { display:flex; flex-direction:column; gap:10px; }
+  .team-setup h2 { font-family:'Cinzel',serif; font-size:13px; letter-spacing:3px; color:var(--accent); margin-bottom:4px; }
+  .slot-row { display:flex; gap:8px; align-items:center; }
+  .slot-label { font-size:12px; color:var(--muted); width:40px; flex-shrink:0; }
+  .char-select {
+    flex:1; background:var(--surface); border:1px solid var(--border); border-radius:3px;
+    color:var(--text); font-family:'Crimson Text',serif; font-size:14px; padding:5px 8px;
+    cursor:pointer; transition:border-color 0.2s;
+  }
+  .char-select:hover { border-color:var(--accent); }
+  .char-select:focus { outline:none; border-color:var(--accent); }
+  .row-select {
+    width:65px; background:var(--surface); border:1px solid var(--border); border-radius:3px;
+    color:var(--text); font-family:'Crimson Text',serif; font-size:13px; padding:5px 6px; cursor:pointer;
+  }
+  .row-select:focus { outline:none; border-color:var(--accent2); }
+  .setup-footer {
+    padding:12px 20px; border-top:1px solid var(--border); background:var(--surface);
+    display:flex; justify-content:center; gap:12px; flex-shrink:0;
+  }
+  .btn-primary {
+    font-family:'Cinzel',serif; font-size:12px; letter-spacing:1px; padding:8px 24px;
+    border:1px solid var(--accent); border-radius:3px; background:rgba(200,164,94,0.1);
+    color:var(--accent); cursor:pointer; transition:all 0.15s;
+  }
+  .btn-primary:hover { background:rgba(200,164,94,0.2); }
+  .btn-secondary {
+    font-family:'Cinzel',serif; font-size:12px; letter-spacing:1px; padding:8px 24px;
+    border:1px solid var(--border); border-radius:3px; background:transparent;
+    color:var(--muted); cursor:pointer; transition:all 0.15s;
+  }
+  .btn-secondary:hover { border-color:var(--muted); color:var(--text); }
+
+  /* ── BATTLE SCREEN ── */
+  .battlefield {
+    flex:1; display:flex; flex-direction:column; justify-content:space-between;
+    padding:14px; gap:10px; overflow:hidden;
+  }
+  .team-section { display:flex; flex-direction:column; gap:6px; }
+  .team-label { font-family:'Cinzel',serif; font-size:10px; letter-spacing:3px; color:var(--muted); }
+  .team-row { display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* ── TURN ORDER ── */
+  #turn-order-strip {
+    display:flex; gap:6px; align-items:center; padding:7px 14px;
+    background:var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);
+    overflow-x:auto; flex-shrink:0;
+  }
+  .strip-label { font-family:'Cinzel',serif; font-size:10px; color:var(--muted); letter-spacing:2px; white-space:nowrap; margin-right:4px; }
+  .turn-pip { font-size:10px; padding:3px 8px; border-radius:2px; white-space:nowrap; border:1px solid var(--border); }
+  .turn-pip.player { background:rgba(107,140,186,0.1); color:var(--accent2); }
+  .turn-pip.enemy  { background:rgba(192,80,80,0.1); color:var(--danger); }
+  .turn-pip.current { border-color:var(--accent); color:var(--accent); }
+
+  /* ── CHAR CARDS ── */
+  .char-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:4px;
+    padding:9px 11px; min-width:130px; flex:1; max-width:190px;
+    cursor:default; transition:border-color 0.15s, transform 0.1s;
+    position:relative;
+  }
+  .char-card.player-card { border-top:2px solid var(--accent2); }
+  .char-card.enemy-card  { border-top:2px solid var(--danger); }
+  .char-card.dead        { opacity:0.3; filter:grayscale(1); }
+  .char-card.active      { border-color:var(--accent); box-shadow:0 0 12px rgba(200,164,94,0.15); }
+  .char-card.targetable  { cursor:pointer; border-color:var(--danger); box-shadow:0 0 8px rgba(192,80,80,0.2); }
+  .char-card.targetable:hover { border-color:#e06060; transform:translateY(-2px); }
+  .char-card.ally-targetable  { cursor:pointer; border-color:var(--good); box-shadow:0 0 8px rgba(90,158,111,0.2); }
+  .char-card.ally-targetable:hover { border-color:#6ec48a; transform:translateY(-2px); }
+  .char-name { font-family:'Cinzel',serif; font-size:11px; font-weight:600; color:var(--accent); margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .char-hp-text { font-size:11px; color:var(--text); margin-bottom:3px; }
+  .hp-bar-wrap { height:4px; background:#1a1e28; border-radius:2px; overflow:hidden; margin-bottom:3px; }
+  .hp-bar-fill { height:100%; background:var(--good); border-radius:2px; transition:width 0.3s ease; }
+  .hp-bar-fill.low { background:var(--danger); }
+  .shield-bar-wrap { height:3px; background:#1a1e28; border-radius:2px; overflow:hidden; margin-bottom:3px; }
+  .shield-bar-fill { height:100%; background:var(--shield); border-radius:2px; transition:width 0.3s ease; }
+  .char-statuses { display:flex; flex-wrap:wrap; gap:2px; margin-top:4px; min-height:16px; }
+  .status-pip { font-size:9px; padding:1px 4px; border-radius:2px; font-family:'Cinzel',serif; white-space:nowrap; }
+  .status-pip.positive { background:rgba(90,158,111,0.2); color:var(--good); border:1px solid rgba(90,158,111,0.3); }
+  .status-pip.negative { background:rgba(192,80,80,0.2); color:var(--danger); border:1px solid rgba(192,80,80,0.3); }
+
+  /* ── CONTROLS ── */
+  #controls {
+    background:var(--surface); border-top:1px solid var(--border);
+    padding:10px 14px; flex-shrink:0; min-height:76px; max-height:150px;
+    display:flex; gap:10px; align-items:flex-start; overflow:hidden;
+    transition:border-top-color 0.2s;
+  }
+  #controls.waiting { border-top-color:var(--accent); box-shadow:0 -4px 20px rgba(200,164,94,0.07); }
+  #action-prompt { font-family:'Cinzel',serif; font-size:10px; letter-spacing:2px; color:var(--accent); white-space:nowrap; padding-top:4px; min-width:70px; }
+  #action-buttons { display:flex; flex-wrap:wrap; gap:5px; flex:1; overflow-y:auto; max-height:130px; }
+  .action-btn {
+    font-family:'Cinzel',serif; font-size:11px; letter-spacing:0.5px; padding:5px 11px;
+    border:1px solid var(--border); border-radius:3px; background:transparent; color:var(--text);
+    cursor:pointer; transition:all 0.15s; white-space:nowrap;
+  }
+  .action-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .action-btn.selected { border-color:var(--accent); background:rgba(200,164,94,0.1); color:var(--accent); }
+  .action-btn.skill    { border-color:var(--accent2); color:var(--accent2); }
+  .action-btn.skill:hover { background:rgba(107,140,186,0.08); }
+  .action-btn.special  { border-color:var(--accent); color:var(--accent); }
+  .action-btn.utility  { border-color:var(--good); color:var(--good); }
+  .action-btn.utility:hover { background:rgba(90,158,111,0.08); }
+  #sim-btn {
+    font-family:'Cinzel',serif; font-size:11px; padding:5px 14px;
+    border:1px solid var(--border); border-radius:3px; background:transparent;
+    color:var(--muted); cursor:pointer; transition:all 0.15s; white-space:nowrap; align-self:flex-start;
+  }
+  #sim-btn:hover { border-color:var(--muted); color:var(--text); }
+  #battle-status {
+    color:var(--muted); font-size:13px; font-style:italic; align-self:center; padding:4px 0;
+  }
+
+  /* ── LOG ── */
+  #log-panel { background:var(--surface); border-left:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+  #log-header { padding:10px 14px; font-family:'Cinzel',serif; font-size:11px; letter-spacing:2px; color:var(--muted); border-bottom:1px solid var(--border); flex-shrink:0; display:flex; justify-content:space-between; align-items:center; }
+  #clear-log { font-family:'Cinzel',serif; font-size:10px; color:var(--muted); cursor:pointer; padding:2px 6px; border:1px solid var(--border); border-radius:2px; background:transparent; }
+  #clear-log:hover { color:var(--text); border-color:var(--muted); }
+  #log-body { flex:1; overflow-y:auto; padding:8px 10px; font-size:13px; line-height:1.65; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+  .log-line { padding:1px 0; }
+  .log-line.turn-header { color:var(--accent); font-family:'Cinzel',serif; font-size:11px; letter-spacing:2px; margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
+  .log-line.hit    { color:var(--text); }
+  .log-line.crit   { color:var(--accent); }
+  .log-line.status { color:#8888aa; font-size:12px; }
+  .log-line.ko     { color:var(--danger); font-weight:600; }
+  .log-line.heal   { color:var(--good); }
+  .log-line.field  { color:#9b8ec4; }
+  .log-line.trigger{ color:var(--accent2); font-style:italic; }
+  .log-line.summon { color:#c4a060; }
+  .log-line.system { color:var(--muted); font-size:12px; }
+  .log-line.win    { color:var(--accent); font-family:'Cinzel',serif; font-size:13px; letter-spacing:2px; margin-top:8px; }
+
+  ::-webkit-scrollbar { width:4px; height:4px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+
+  /* ── HOVER PANEL ── */
+  #hover-panel {
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 100;
+    min-width: 200px;
+    max-width: 260px;
+    display: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  #hover-panel .hp-name { font-family:'Cinzel',serif; font-size:12px; color:var(--accent); margin-bottom:6px; }
+  #hover-panel .hp-section { font-family:'Cinzel',serif; font-size:9px; letter-spacing:2px; color:var(--muted); margin:6px 0 3px; }
+  #hover-panel .hp-stat-row { display:flex; justify-content:space-between; color:var(--text); margin:1px 0; }
+  #hover-panel .hp-stat-val.buffed  { color:var(--good); }
+  #hover-panel .hp-stat-val.debuffed { color:var(--danger); }
+  #hover-panel .hp-buff  { color:var(--good); font-size:11px; }
+  #hover-panel .hp-debuff { color:var(--danger); font-size:11px; }
+  #hover-panel .hp-status-positive { color:var(--good); }
+  #hover-panel .hp-status-negative { color:var(--danger); }
+
+  /* ── FIELD EFFECTS BAR ── */
+  #field-effects-bar {
+    display:flex; gap:8px; align-items:center; padding:5px 14px;
+    background:var(--surface); border-bottom:1px solid var(--border);
+    font-size:12px; min-height:28px; flex-shrink:0;
+  }
+  #field-effects-bar .fe-label { font-family:'Cinzel',serif; font-size:9px; letter-spacing:2px; color:var(--muted); }
+  #field-effects-bar .fe-chip {
+    padding:2px 8px; border-radius:2px; font-family:'Cinzel',serif; font-size:10px;
+    background:rgba(155,142,196,0.15); color:#9b8ec4; border:1px solid rgba(155,142,196,0.3);
+  }
+
+
+  /* ── MOVE TOOLTIP ── */
+  #move-tooltip {
+    position: fixed;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    z-index: 200;
+    min-width: 220px;
+    max-width: 280px;
+    display: none;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  #move-tooltip .mt-name    { font-family:'Cinzel',serif; font-size:13px; color:var(--accent); margin-bottom:6px; }
+  #move-tooltip .mt-desc    { color:var(--text); line-height:1.5; margin-bottom:6px; font-style:italic; }
+  #move-tooltip .mt-row     { display:flex; justify-content:space-between; margin:2px 0; }
+  #move-tooltip .mt-label   { color:var(--muted); }
+  #move-tooltip .mt-val     { color:var(--text); }
+  #move-tooltip .mt-cd      { color:var(--danger); font-family:'Cinzel',serif; font-size:11px; margin-top:6px; }
+  #move-tooltip .mt-types   { display:flex; flex-wrap:wrap; gap:3px; margin-top:5px; }
+  #move-tooltip .mt-tag     { font-size:10px; padding:1px 5px; border-radius:2px; background:rgba(107,140,186,0.15); color:var(--accent2); border:1px solid rgba(107,140,186,0.2); }
+  #move-tooltip .mt-type    { font-size:10px; padding:1px 5px; border-radius:2px; background:rgba(200,164,94,0.1); color:var(--accent); border:1px solid rgba(200,164,94,0.2); }
+  #move-tooltip .mt-oncd    { color:var(--muted); font-style:italic; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="move-tooltip"></div>
+<header>
+  <h1>RPG ▸ ENGINE</h1>
+  <div class="header-right">
+    <span id="turn-badge">—</span>
+    <div class="toggle-group" id="toggle-player">
+      <div class="toggle-dot"></div><span>Player AI</span>
+    </div>
+    <div class="toggle-group" id="toggle-enemy">
+      <div class="toggle-dot"></div><span>Enemy AI</span>
+    </div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="left">
+
+    <!-- SETUP SCREEN -->
+    <div id="screen-setup" class="active">
+      <div class="setup-inner">
+        <div class="team-setup">
+          <h2>PLAYER TEAM</h2>
+          <div id="player-slots"></div>
+        </div>
+        <div class="team-setup">
+          <h2>ENEMY TEAM</h2>
+          <div id="enemy-slots"></div>
+        </div>
+      </div>
+      <div class="setup-footer">
+        <button class="btn-secondary" id="btn-add-player">+ Player Slot</button>
+        <button class="btn-primary" id="btn-start">START BATTLE</button>
+        <button class="btn-secondary" id="btn-add-enemy">+ Enemy Slot</button>
+      </div>
+    </div>
+
+    <!-- BATTLE SCREEN -->
+    <div id="screen-battle">
+
+      <div id="hover-panel"></div>
+      <!-- inside screen-battle, above .battlefield: -->
+      <div id="field-effects-bar">
+        <span class="fe-label">FIELD</span>
+        <span id="field-effects-list" style="display:flex;gap:6px;"></span>
+      </div>
+
+      <div class="battlefield">
+        <div class="team-section">
+          <div class="team-label">ENEMY TEAM</div>
+          <div class="team-row" id="enemy-row"></div>
+        </div>
+        <div id="turn-order-strip">
+          <span class="strip-label">ORDER</span>
+          <div id="turn-order-pips" style="display:flex;gap:6px;"></div>
+        </div>
+        <div class="team-section">
+          <div class="team-label">PLAYER TEAM</div>
+          <div class="team-row" id="player-row"></div>
+        </div>
+      </div>
+
+      <div id="controls">
+        <div id="battle-status">Initialising...</div>
+        <div id="action-prompt" style="display:none">ACTION</div>
+        <div id="action-buttons" style="display:none"></div>
+        <button id="sim-btn" style="display:none">AI Pick</button>
+      </div>
+    </div>
+
+  </div>
+
+  <div id="log-panel">
+    <div id="log-header">
+      BATTLE LOG
+      <button id="clear-log">clear</button>
+    </div>
+    <div id="log-body"></div>
+  </div>
+</div>
+
+<script type="module">
+import { loadTeam, listCharacters }   from './engine/CharacterLoader.js';
+import { TurnEngine }                  from './engine/TurnEngine.js';
+import { statusRegistry }              from './engine/StatusSystem.js';
+import { canTargetAllies }              from './engine/Targeting.js';
+import { passiveRegistry } from './engine/PassiveRegistry.js';
+// ── State ──────────────────────────────────────────────────────
+let engine        = null;
+let charIds       = [];
+let selectedAction = null;
+let awaitingEntity = null;
+const playerAI = { on: false };
+const enemyAI  = { on: false };
+
+// Default rosters
+const DEFAULT_PLAYER = [
+  { id: 'monk',      row: 'front' },
+  { id: 'rogue',     row: 'back'  },
+  { id: 'wizard',    row: 'back'  },
+  { id: 'swordsman', row: 'back'  },
+];
+const DEFAULT_ENEMY = [
+  { id: 'voidpest',   row: 'front' },
+  { id: 'voidreaver', row: 'back'  },
+  { id: 'voidcreep',  row: 'back'  },
+  { id: 'voidseeker', row: 'back'  },
+];
+
+// ── DOM refs ───────────────────────────────────────────────────
+const $playerSlots  = document.getElementById('player-slots');
+const $enemySlots   = document.getElementById('enemy-slots');
+const $playerRow    = document.getElementById('player-row');
+const $enemyRow     = document.getElementById('enemy-row');
+const $logBody      = document.getElementById('log-body');
+const $turnBadge    = document.getElementById('turn-badge');
+const $turnPips     = document.getElementById('turn-order-pips');
+const $controls     = document.getElementById('controls');
+const $battleStatus = document.getElementById('battle-status');
+const $actionPrompt = document.getElementById('action-prompt');
+const $actionBtns   = document.getElementById('action-buttons');
+const $simBtn       = document.getElementById('sim-btn');
+const $screenSetup  = document.getElementById('screen-setup');
+const $screenBattle = document.getElementById('screen-battle');
+
+// ── Init ───────────────────────────────────────────────────────
+(async () => {
+  try {
+    charIds = await listCharacters();
+    buildSetupSlots($playerSlots, DEFAULT_PLAYER, 'player');
+    buildSetupSlots($enemySlots,  DEFAULT_ENEMY,  'enemy');
+  } catch(e) {
+    $battleStatus.textContent = 'Error loading characters. Run via a local server (npx serve .)';
+    console.error(e);
+  }
+})();
+
+// ── Setup UI ──────────────────────────────────────────────────
+function buildSetupSlots(container, defaults, side) {
+  container.innerHTML = '';
+  for (let i = 0; i < defaults.length; i++) {
+    addSlot(container, defaults[i], side, i + 1);
+  }
+}
+
+function addSlot(container, def, side, num) {
+  const row = document.createElement('div');
+  row.className = 'slot-row';
+  row.style.marginBottom = '8px';
+
+  const label = document.createElement('span');
+  label.className = 'slot-label';
+  label.textContent = `#${num}`;
+
+  const sel = document.createElement('select');
+  sel.className = 'char-select';
+  sel.innerHTML = `<option value="">— empty —</option>` +
+    charIds.map(id => `<option value="${id}" ${id === def?.id ? 'selected' : ''}>${id}</option>`).join('');
+
+  const rowSel = document.createElement('select');
+  rowSel.className = 'row-select';
+  rowSel.innerHTML = `
+    <option value="front" ${def?.row === 'front' ? 'selected' : ''}>Front</option>
+    <option value="back"  ${def?.row === 'back'  ? 'selected' : ''}>Back</option>
+  `;
+
+  const removeBtn = document.createElement('button');
+  removeBtn.className = 'btn-secondary';
+  removeBtn.style.cssText = 'padding:4px 8px;font-size:11px;';
+  removeBtn.textContent = '✕';
+  removeBtn.addEventListener('click', () => row.remove());
+
+  row.append(label, sel, rowSel, removeBtn);
+  container.appendChild(row);
+}
+
+document.getElementById('btn-add-player').addEventListener('click', () => {
+  const num = $playerSlots.querySelectorAll('.slot-row').length + 1;
+  addSlot($playerSlots, null, 'player', num);
+});
+document.getElementById('btn-add-enemy').addEventListener('click', () => {
+  const num = $enemySlots.querySelectorAll('.slot-row').length + 1;
+  addSlot($enemySlots, null, 'enemy', num);
+});
+
+function readSlots(container) {
+  return [...container.querySelectorAll('.slot-row')]
+    .map(row => ({
+      id:  row.querySelector('.char-select').value,
+      row: row.querySelector('.row-select').value,
+    }))
+    .filter(s => s.id !== '');
+}
+
+// ── AI toggles ────────────────────────────────────────────────
+document.getElementById('toggle-player').addEventListener('click', function() {
+  playerAI.on = !playerAI.on;
+  this.classList.toggle('active', playerAI.on);
+  if (engine) engine.playerAI = playerAI.on;
+});
+document.getElementById('toggle-enemy').addEventListener('click', function() {
+  enemyAI.on = !enemyAI.on;
+  this.classList.toggle('active', enemyAI.on);
+  if (engine) engine.enemyAI = enemyAI.on;
+});
+
+// ── Start battle ──────────────────────────────────────────────
+document.getElementById('btn-start').addEventListener('click', startBattle);
+
+async function startBattle() {
+  const playerDefs = readSlots($playerSlots);
+  const enemyDefs  = readSlots($enemySlots);
+
+  if (playerDefs.length === 0 || enemyDefs.length === 0) {
+    alert('Both teams need at least one character.');
+    return;
+  }
+
+  $logBody.innerHTML = '';
+
+  // Load characters with their chosen rows
+  const [playerTeam, enemyTeam] = await Promise.all([
+    loadTeam(playerDefs.map(d => d.id)).then(team => {
+      team.forEach((c, i) => c.row = playerDefs[i].row);
+      return team;
+    }),
+    loadTeam(enemyDefs.map(d => d.id)).then(team => {
+      team.forEach((c, i) => c.row = enemyDefs[i].row);
+      return team;
+    }),
+  ]);
+
+  const gameState = { fieldEffects: [] };
+  engine = new TurnEngine(playerTeam, enemyTeam, gameState);
+  engine.playerAI = playerAI.on;
+  engine.enemyAI  = enemyAI.on;
+  
+  const evntsRndr = () => { renderAllCards(); renderFieldEffects()};
+
+  // Wire events
+  engine.eventBus.on('on_log',              'ui', ({message}) => appendLog(message));
+  engine.eventBus.on('on_turn_start_global','ui', ({turn}) => { $turnBadge.textContent = `Turn ${turn}`; });
+  engine.eventBus.on('on_turn_order',       'ui', ({order}) => renderTurnOrder(order));
+  engine.eventBus.on('on_entity_turn_start','ui', ({entity}) => highlightActive(entity));
+  engine.eventBus.on('on_awaiting_input',   'ui', handleAwaitingInput);
+  engine.eventBus.on('on_end_of_turn',      'ui', evntsRndr);
+  engine.eventBus.on('on_battle_end',       'ui', handleBattleEnd);
+  engine.eventBus.on('on_damage_dealt',     'ui', evntsRndr);
+  engine.eventBus.on('on_damage_taken',     'ui', evntsRndr);
+  engine.eventBus.on('on_entity_ko',        'ui', evntsRndr);
+  engine.eventBus.on('on_status_applied',   'ui', evntsRndr);
+  engine.eventBus.on('on_summon',           'ui', evntsRndr);
+  engine.eventBus.on('on_action',           'ui', evntsRndr); // catches heals, shields, buffs
+  engine.eventBus.on('on_heal',             'ui', evntsRndr);
+  engine.eventBus.on('on_shield_applied',   'ui', evntsRndr);
+  engine.eventBus.on('on_end_of_turn',      'ui', evntsRndr);
+  engine.eventBus.on('on_action',           'ui', evntsRndr);
+  engine.eventBus.on('on_ko',               'ui', evntsRndr);
+
+  // Switch screens
+  $screenSetup.classList.remove('active');
+  $screenBattle.classList.add('active');
+
+  renderTeam(playerTeam, 'player', $playerRow);
+  renderTeam(enemyTeam,  'enemy',  $enemyRow);
+  renderFieldEffects();
+
+  setIdleControls('Battle in progress...');
+  await engine.run(30);
+}
+
+// ── Rendering ─────────────────────────────────────────────────
+function renderTeam(team, side, container) {
+  container.innerHTML = '';
+  for (const entity of team) {
+    container.appendChild(makeCard(entity, side));
+  }
+}
+
+function renderAllCards() {
+  if (!engine) return;
+  renderTeam(engine.teams.player, 'player', $playerRow);
+  renderTeam(engine.teams.enemy,  'enemy',  $enemyRow);
+  if (selectedAction && awaitingEntity) attachTargetListeners();
+}
+
+function makeCard(entity, side) {
+  const card = document.createElement('div');
+  card.className = `char-card ${side}-card${entity.alive ? '' : ' dead'}`;
+  card.dataset.name = entity.name;
+
+  const pct       = Math.max(0, entity.currentHp / entity.maxHp);
+  const shieldPct = entity.shield > 0 ? Math.min(1, entity.shield / entity.maxHp) : 0;
+  const isLow     = pct < 0.35;
+
+  let statusHTML = '';
+  for (const [name, data] of entity.statuses) {
+    const type = statusRegistry[name]?.type === 'positive' ? 'positive' : 'negative';
+    statusHTML += `<span class="status-pip ${type}">${name} ${data.stacks}</span>`;
+  }
+
+  card.innerHTML = `
+    <div class="char-name">${entity.name}</div>
+    <div class="char-hp-text">${entity.currentHp}/${entity.maxHp}${entity.shield > 0 ? ` · 🛡${Math.round(entity.shield)}` : ''}</div>
+    <div class="hp-bar-wrap"><div class="hp-bar-fill${isLow?' low':''}" style="width:${(pct*100).toFixed(1)}%"></div></div>
+    ${shieldPct > 0 ? `<div class="shield-bar-wrap"><div class="shield-bar-fill" style="width:${(shieldPct*100).toFixed(1)}%"></div></div>` : ''}
+    <div class="char-statuses">${statusHTML}</div>
+  `;
+
+  card.addEventListener('mouseenter', () => showHoverPanel(entity, card));
+  card.addEventListener('mouseleave', hideHoverPanel);
+  return card;
+}
+
+function renderTurnOrder(order) {
+  $turnPips.innerHTML = '';
+  order.forEach((entity, i) => {
+    const pip  = document.createElement('span');
+    const side = engine.isPlayerTeam(entity) ? 'player' : 'enemy';
+    pip.className  = `turn-pip ${side}${i === 0 ? ' current' : ''}`;
+    pip.textContent = entity.name;
+    $turnPips.appendChild(pip);
+  });
+}
+
+function renderFieldEffects() {
+  const $list = document.getElementById('field-effects-list');
+  if (!$list || !engine) return;
+  $list.innerHTML = '';
+  if (engine.gameState.fieldEffects.length === 0) {
+    $list.innerHTML = '<span style="color:var(--muted);font-size:11px;font-style:italic">none</span>';
+    return;
+  }
+  for (const effect of engine.gameState.fieldEffects) {
+    const chip = document.createElement('span');
+    chip.className = 'fe-chip';
+    chip.textContent = effect.duration !== undefined
+      ? `${effect.name} (${effect.duration})`
+      : effect.name;
+    $list.appendChild(chip);
+  }
+}
+
+function highlightActive(entity) {
+  for (const c of document.querySelectorAll('.char-card')) {
+    c.classList.toggle('active', c.dataset.name === entity.name);
+  }
+}
+
+// ── Controls ──────────────────────────────────────────────────
+function setIdleControls(msg) {
+  $controls.classList.remove('waiting');
+  $battleStatus.textContent = msg;
+  $battleStatus.style.display = 'block';
+  $actionPrompt.style.display = 'none';
+  $actionBtns.style.display   = 'none';
+  $simBtn.style.display       = 'none';
+}
+
+function handleAwaitingInput({ entity, availableActions }) {
+  awaitingEntity = entity;
+  selectedAction = null;
+
+  $controls.classList.add('waiting');
+  $battleStatus.style.display  = 'none';
+  $actionPrompt.style.display  = 'block';
+  $actionBtns.style.display    = 'flex';
+  $simBtn.style.display        = 'block';
+  $actionBtns.innerHTML        = '';
+  $actionPrompt.textContent    = entity.name.toUpperCase();
+
+  const isSilenced = entity.hasStatus('Silenced');
+  const isFeared   = entity.hasStatus('Fear');
+
+
+  const addBtn = (action, type, onCooldown = false, blockedBy = null) => {
+    const btn = document.createElement('button');
+    const isUtil = engine.isUtilityMove(action);
+    btn.className = `action-btn ${isUtil ? 'utility' : type}`;
+    btn.textContent = action.name;
+
+    if (onCooldown) {
+      btn.disabled = true;
+      btn.style.opacity = '0.35';
+      btn.style.cursor  = 'not-allowed';
+      btn.style.borderStyle = 'dashed';
+    } else if (blockedBy) {
+      btn.disabled = true;
+      btn.style.opacity = '0.4';
+      btn.style.cursor  = 'not-allowed';
+      btn.style.borderColor = 'var(--danger)';
+      btn.style.color       = 'var(--danger)';
+    } else {
+      btn.addEventListener('click', () => selectAction(action, btn));
+    }
+
+    btn.addEventListener('mouseenter', () => {
+      showMoveTooltip(action, btn, onCooldown, blockedBy);
+    });
+    btn.addEventListener('mouseleave', hideMoveTooltip);
+    $actionBtns.appendChild(btn);
+  };
+
+  // Basic attacks — blocked by Fear
+  for (const a of entity.basicAttacks) {
+    addBtn(a, 'basic', false, isFeared ? 'Fear' : null);
+  }
+
+  // Skills — show all states
+  for (const a of entity.skills ?? []) {
+    const onCd     = (a.currentCd ?? 0) > 0;
+    const blocked  = isSilenced ? 'Silenced' : null;
+    addBtn(a, 'skill', onCd, blocked);
+  }
+
+  // Special
+  if (entity.special) {
+    const onCd      = (entity.special.currentCd ?? 0) > 0;
+    const notReady  = !entity.specialReady && !onCd;
+    const blocked   = isSilenced ? 'Silenced' : null;
+
+    if (notReady) {
+      const btn = document.createElement('button');
+      btn.className = 'action-btn special';
+      btn.textContent = entity.special.name;
+      btn.disabled = true;
+      btn.style.opacity = '0.25';
+      btn.style.cursor = 'not-allowed';
+      btn.addEventListener('mouseenter', () => {
+        showMoveTooltip(entity.special, btn, false, null);
+      });
+      btn.addEventListener('mouseleave', hideMoveTooltip);
+      $actionBtns.appendChild(btn);
+    } else {
+      addBtn(entity.special, 'special', onCd, blocked);
+    }
+  }
+  
+}
+
+function selectAction(action, btn) {
+  console.log('[DEBUG] action:', action.name, 'baseDmg:', action.baseDmg, 'hits:', action.hits, 'getHits:', action.getHits);
+  console.log('[DEBUG] isUtility:', engine.isUtilityMove(action));
+  selectedAction = action;
+  for (const b of $actionBtns.querySelectorAll('.action-btn')) b.classList.remove('selected');
+  btn.classList.add('selected');
+
+  // Clear previous highlights
+  for (const c of document.querySelectorAll('.char-card')) {
+    c.classList.remove('targetable', 'ally-targetable');
+    c.onclick = null;
+  }
+
+  attachTargetListeners();
+}
+
+function attachTargetListeners() {
+  console.log('[DEBUG] b4 exit 1');
+  if (!selectedAction || !awaitingEntity || !engine) return;
+  console.log('[DEBUG] past exit 1');
+  const isUtility = engine.isUtilityMove(selectedAction);
+  const isMixed   = canTargetAllies(selectedAction);
+
+  console.log('[DEBUG] isMixed inside of attachTargetListeners:', isMixed);
+  console.log('[DEBUG] isUtility inside of attachTargetListeners:', isUtility);
+  // canTargetAllies always requires showing ally selection
+  // regardless of whether it's also a utility move
+
+  if (isMixed) {
+    const allies        = engine.aliveIn(engine.getTeam(awaitingEntity));
+    const allyRowEl     = engine.isPlayerTeam(awaitingEntity) ? $playerRow : $enemyRow;
+    const enemyRowEl    = engine.isPlayerTeam(awaitingEntity) ? $enemyRow  : $playerRow;
+
+    // Show allies as green
+    for (const card of allyRowEl.querySelectorAll('.char-card')) {
+      const ally = allies.find(a => a.name === card.dataset.name);
+      if (!ally) continue;
+      card.classList.add('ally-targetable');
+      card.onclick = () => confirmChoice(selectedAction, ally);
+    }
+
+    // Show enemies as red only if the attack also has damage
+    if (!isUtility) {
+      const reachableMap   = engine.getReachableTargetsForAll(awaitingEntity);
+      const reachable      = reachableMap.get(selectedAction.name) ?? [];
+      const reachableNames = new Set(reachable.map(e => e.name));
+      for (const card of enemyRowEl.querySelectorAll('.char-card')) {
+        const name = card.dataset.name;
+        if (!reachableNames.has(name)) continue;
+        card.classList.add('targetable');
+        card.onclick = () => confirmChoice(selectedAction, reachable.find(e => e.name === name));
+      }
+    }
+    return;
+  }
+
+  if (isUtility) {
+    console.log('[DEBUG] inflictAllies:', selectedAction.inflictAllies);
+    console.log('[DEBUG] chosen check:', selectedAction.inflictAllies?.some(e => e.target === 'chosen'));
+    console.log('[DEBUG] random check:', selectedAction.inflictAllies?.some(e => e.target === 'random'));
+    const needsAllyChoice = selectedAction.healAllies?.target === 'random'
+      || selectedAction.healAllies?.target === 'chosen'
+      || selectedAction.inflictAllies?.some(e => e.target === 'random' || e.target === 'chosen')
+      || selectedAction.shieldAllies?.target === 'random'
+      || selectedAction.shieldAllies?.target === 'chosen'
+      || selectedAction.inflictBuffs?.some(e => e.target === 'random' || e.target === 'chosen');
+
+    if (!needsAllyChoice) {
+      confirmChoice(selectedAction, null);
+      return;
+    }
+
+    const allies    = engine.aliveIn(engine.getTeam(awaitingEntity));
+    const allyRowEl = engine.isPlayerTeam(awaitingEntity) ? $playerRow : $enemyRow;
+    for (const card of allyRowEl.querySelectorAll('.char-card')) {
+      const ally = allies.find(a => a.name === card.dataset.name);
+      if (!ally) continue;
+      card.classList.add('ally-targetable');
+      card.onclick = () => confirmChoice(selectedAction, ally);
+    }
+    return;
+  }
+
+  // Normal damage move — enemies only
+  const reachableMap   = engine.getReachableTargetsForAll(awaitingEntity);
+  const reachable      = reachableMap.get(selectedAction.name) ?? [];
+  const reachableNames = new Set(reachable.map(e => e.name));
+  const enemyRowEl     = engine.isPlayerTeam(awaitingEntity) ? $enemyRow : $playerRow;
+  for (const card of enemyRowEl.querySelectorAll('.char-card')) {
+    const name = card.dataset.name;
+    const hit  = reachableNames.has(name);
+    card.classList.toggle('targetable', hit);
+    card.onclick = hit
+      ? () => confirmChoice(selectedAction, reachable.find(e => e.name === name))
+      : null;
+  }
+}
+
+function confirmChoice(action, target) {
+  console.log('[DEBUG] confirmChoice target:', target?.name); // add this
+  selectedAction = null;
+  awaitingEntity = null;
+  for (const c of document.querySelectorAll('.char-card')) {
+    c.classList.remove('targetable', 'ally-targetable', 'active');
+    c.onclick = null;
+  }
+  setIdleControls('Battle in progress...');
+  engine.submitPlayerChoice({ action, target });
+}
+
+$simBtn.addEventListener('click', () => {
+  if (engine && awaitingEntity) {
+    const picked = engine.aiPickAction(awaitingEntity);
+    if (picked) confirmChoice(picked.action, picked.target);
+  }
+});
+
+function handleBattleEnd({ result }) {
+  renderAllCards();
+  const msg = result === 'draw'   ? 'DRAW — battle ended.'
+            : result === 'player' ? '🏆 PLAYER TEAM WINS!'
+            :                       '💀 ENEMY TEAM WINS.';
+  setIdleControls(msg);
+
+  // Add restart button to setup
+  const btn = document.createElement('button');
+  btn.className = 'btn-secondary';
+  btn.textContent = '← Back to Setup';
+  btn.style.marginLeft = '12px';
+  btn.addEventListener('click', () => {
+    btn.remove();
+    $screenBattle.classList.remove('active');
+    $screenSetup.classList.add('active');
+  });
+  $controls.appendChild(btn);
+}
+
+// ── Hover panel ───────────────────────────────────────────────
+const $hoverPanel = document.getElementById('hover-panel');
+
+function showHoverPanel(entity, cardEl) {
+  if (!entity || !entity.alive) { hideHoverPanel(); return; }
+
+  const stats = ['str','int','con','res','spd'];
+  const statLabels = { str:'STR', int:'INT', con:'CON', res:'RES', spd:'SPD' };
+
+  // Stats section
+  let statsHtml = `<div class="hp-section">STATS</div>`;
+  for (const stat of stats) {
+    const base = entity.baseStats[stat];
+    const cur  = Math.round(entity.getStat(stat));
+    const diff = cur - base;
+    const cls  = diff > 0 ? 'buffed' : diff < 0 ? 'debuffed' : '';
+    const sign = diff > 0 ? `<span style="color:var(--good)"> (+${diff})</span>`
+               : diff < 0 ? `<span style="color:var(--danger)"> (${diff})</span>` : '';
+    statsHtml += `<div class="hp-stat-row"><span>${statLabels[stat]}</span><span class="hp-stat-val ${cls}">${cur}${sign}</span></div>`;
+  }
+
+  // Buffs/debuffs section
+  let buffHtml = '';
+  let hasBuffs = false;
+  for (const [stat, mods] of entity.buffs) {
+    for (const mod of mods) {
+      if (Math.abs(mod.value) < 0.0001) continue;
+      hasBuffs = true;
+      const pct = Math.round(mod.value * 100);
+      const cls = mod.value > 0 ? 'hp-buff' : 'hp-debuff';
+      const sign = mod.value > 0 ? '+' : '';
+      buffHtml += `<div class="${cls}">${stat.toUpperCase()} ${sign}${pct}% <span style="color:var(--muted);font-size:10px">(${mod.source})</span></div>`;
+    }
+  }
+  if (hasBuffs) buffHtml = `<div class="hp-section">BUFFS / DEBUFFS</div>` + buffHtml;
+
+  // Statuses section
+  let statusHtml = '';
+  if (entity.statuses.size > 0) {
+    statusHtml = `<div class="hp-section">STATUSES</div>`;
+    for (const [name, data] of entity.statuses) {
+      const type = statusRegistry[name]?.type === 'positive' ? 'hp-status-positive' : 'hp-status-negative';
+      statusHtml += `<div class="${type}">${name} (${data.stacks})</div>`;
+    }
+  }
+
+  // After statusHtml, before closing:
+  let passiveHtml = '';
+  const passiveDef = passiveRegistry[entity.passive?.name ?? entity.passive];
+  if (passiveDef?.getHoverStats) {
+    const stats = passiveDef.getHoverStats(entity, engine?.gameState);
+    if (stats && Object.keys(stats).length > 0) {
+      passiveHtml = `<div class="hp-section">${(entity.passive?.name ?? entity.passive ?? '').toUpperCase().replace(/_/g,' ')}</div>`;
+      for (const [key, val] of Object.entries(stats)) {
+        passiveHtml += `<div class="hp-stat-row"><span style="color:var(--muted)">${key}</span><span style="color:var(--accent2)">${val}</span></div>`;
+      }
+    }
+  }
+
+  // Shield
+  const shieldHtml = entity.shield > 0
+    ? `<div class="hp-section">SHIELD</div><div style="color:var(--shield)">${Math.round(entity.shield)}</div>`
+    : '';
+
+  $hoverPanel.innerHTML = `
+    <div class="hp-name">${entity.name}</div>
+    <div style="color:var(--muted);font-size:11px;margin-bottom:4px">${entity.currentHp}/${entity.maxHp} HP · CR%${entity.crit.rate} CRD${entity.crit.damage}</div>
+    ${statsHtml}${buffHtml}${shieldHtml}${statusHtml}${passiveHtml}
+  `;
+  $hoverPanel.style.display = 'block';
+  positionHoverPanel(cardEl);
+}
+
+function positionHoverPanel(cardEl) {
+  const rect = cardEl.getBoundingClientRect();
+  const panelW = 260;
+  let left = rect.right + 8;
+  if (left + panelW > window.innerWidth) left = rect.left - panelW - 8;
+  let top = rect.top;
+  if (top + $hoverPanel.offsetHeight > window.innerHeight) {
+    top = window.innerHeight - $hoverPanel.offsetHeight - 8;
+  }
+  $hoverPanel.style.left = left + 'px';
+  $hoverPanel.style.top  = top  + 'px';
+}
+
+function hideHoverPanel() {
+  $hoverPanel.style.display = 'none';
+}
+
+
+// ── Move Tooltip ──────────────────────────────────────────────
+const $moveTooltip = document.getElementById('move-tooltip');
+
+function getMoveInfo(action) {
+  // Collect damage info
+  let dmgStr = '—';
+  if (action.getHits) {
+    dmgStr = 'Variable';
+  } else if (action.hits) {
+    const dmgs = [...new Set(action.hits.map(h => h.baseDmg))];
+    const atkStats = [...new Set(action.hits.map(h => h.atkStat))];
+    const defStats = [...new Set(action.hits.map(h => h.defStat))];
+    dmgStr = `${dmgs.join('/')} x${action.hits.length}`;
+    action._resolvedAtkStat = atkStats.join('/');
+    action._resolvedDefStat = defStats.join('/');
+  } else if (action.baseDmg !== undefined) {
+    dmgStr = `${action.baseDmg}`;
+  }
+
+  // Collect types and tags from hits or attack directly
+  const allTypes = action.hits
+    ? [...new Set(action.hits.flatMap(h => h.types ?? []))]
+    : (action.types ?? []);
+  const allTags = action.hits
+    ? [...new Set(action.hits.flatMap(h => h.tags ?? []))]
+    : (action.tags ?? []);
+
+  const atkStat = action._resolvedAtkStat ?? action.atkStat ?? '—';
+  const defStat = action._resolvedDefStat ?? action.defStat ?? '—';
+
+  return { dmgStr, allTypes, allTags, atkStat, defStat };
+}
+
+function showMoveTooltip(action, el, isOnCooldown, blockedBy = null) {
+  const { dmgStr, allTypes, allTags, atkStat, defStat } = getMoveInfo(action);
+  const cd = action.cooldown ?? 0;
+  const curCd = action.currentCd ?? 0;
+  const isUtility = !action.baseDmg && !action.hits && !action.getHits;
+
+  let html = `<div class="mt-name">${action.name}</div>`;
+  if (blockedBy) {
+    html += `<div style="color:var(--danger);font-family:'Cinzel',serif;font-size:10px;letter-spacing:1px;margin-bottom:6px">✕ BLOCKED BY ${blockedBy.toUpperCase()}</div>`;
+  }
+
+  if (isOnCooldown) {
+    html += `<div class="mt-cd">⏳ Ready in ${curCd - 1} turn${curCd - 1 !== 1 ? 's' : ''}</div>`;
+    if (action.description) {
+      html += `<div class="mt-desc mt-oncd">${action.description}</div>`;
+    }
+  } else {
+    if (action.description) {
+      html += `<div class="mt-desc">${action.description}</div>`;
+    }
+
+    if (!isUtility) {
+      html += `
+        <div class="mt-row"><span class="mt-label">DMG</span><span class="mt-val">${dmgStr}</span></div>
+        <div class="mt-row"><span class="mt-label">Atk / Def</span><span class="mt-val">${atkStat.toUpperCase()} / ${defStat.toUpperCase()}</span></div>
+      `;
+    }
+
+    if (allTypes.length > 0 || allTags.length > 0) {
+      html += `<div class="mt-types">`;
+      for (const t of allTypes) html += `<span class="mt-type">${t}</span>`;
+      for (const t of allTags)  html += `<span class="mt-tag">${t}</span>`;
+      html += `</div>`;
+    }
+
+    if (cd > 0) {
+      html += `<div class="mt-row" style="margin-top:5px"><span class="mt-label">Cooldown</span><span class="mt-val">${cd} turn${cd !== 1 ? 's' : ''}</span></div>`;
+    }
+  }
+
+  $moveTooltip.innerHTML = html;
+  $moveTooltip.style.display = 'block';
+  positionMoveTooltip(el);
+}
+
+function positionMoveTooltip(el) {
+  const rect = el.getBoundingClientRect();
+  const w    = 280;
+  let left   = rect.left;
+  let top    = rect.top - $moveTooltip.offsetHeight - 8;
+  if (top < 8) top = rect.bottom + 8;
+  if (left + w > window.innerWidth) left = window.innerWidth - w - 8;
+  $moveTooltip.style.left = left + 'px';
+  $moveTooltip.style.top  = top  + 'px';
+}
+
+function hideMoveTooltip() {
+  $moveTooltip.style.display = 'none';
+}
+
+// ── Log ───────────────────────────────────────────────────────
+function appendLog(msg) {
+  const line = document.createElement('div');
+  line.className = 'log-line ' + classifyLog(msg);
+  line.textContent = msg;
+  $logBody.appendChild(line);
+  $logBody.scrollTop = $logBody.scrollHeight;
+}
+
+function classifyLog(msg) {
+  if (/^---/.test(msg))            return 'turn-header';
+  if (/KO'd/.test(msg))            return 'ko';
+  if (/WINS|DRAW/.test(msg))       return 'win';
+  if (/CRIT/.test(msg))            return 'crit';
+  if (/\[STATUS\]/.test(msg))      return 'status';
+  if (/\[TRIGGER\]/.test(msg))     return 'trigger';
+  if (/\[FIELD\]/.test(msg))       return 'field';
+  if (/\[SUMMON\]/.test(msg))      return 'summon';
+  if (/healed/.test(msg))          return 'heal';
+  if (/\[CD\]|\[End of/.test(msg)) return 'system';
+  return 'hit';
+}
+
+document.getElementById('clear-log').addEventListener('click', () => { $logBody.innerHTML = ''; });
+</script>
+</body>
+</html>

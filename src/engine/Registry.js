@@ -13,9 +13,10 @@
 import { statusRegistry } from "./StatusSystem.js";
 import { passiveRegistry } from "./PassiveRegistry.js";
 
-function makeId(effectName, entityName) {
-  return `${effectName}__${entityName}`;
+function makeId(effectName, entityName, uid) {
+  return `${effectName}__${entityName}_${uid}`;
 }
+
 
 // Register a single named effect (status or passive) for one entity into all systems
 export function registerHooks(effectName, entity, systems, gameState, kind = "status") {
@@ -25,7 +26,7 @@ export function registerHooks(effectName, entity, systems, gameState, kind = "st
 
   if (!def) return;
 
-  const id = makeId(effectName, entity.name);
+  const id = makeId(effectName, entity.name, entity._uid);
   const { pipeline, eventBus } = systems;
 
   // Pipeline hooks
@@ -47,7 +48,7 @@ export function registerHooks(effectName, entity, systems, gameState, kind = "st
 
 // Unregister all hooks for a named effect on one entity from all systems
 export function unregisterHooks(effectName, entity, systems) {
-  const id = makeId(effectName, entity.name);
+  const id = makeId(effectName, entity.name, entity._uid);
   systems.pipeline.unregister(id);
   systems.eventBus.off(id);
   // Future systems: systems.turnOrder.off(id), etc.

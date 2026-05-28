@@ -10,8 +10,7 @@
 // Registry.js wires hitHooks into HitPipeline and eventHooks into EventBus.
 // Nothing else needs to be touched when adding a new passive.
 
-import { applyStatus } from "./StatusSystem.js";
-import { tryReduceStacks } from "./StatusSystem.js";
+import { applyStatus, tryReduceStacks, statusRegistry } from "./StatusSystem.js";
 
 export const passiveRegistry = {
 
@@ -218,14 +217,14 @@ export const passiveRegistry = {
 
   // ---------------------------------------------------------------
   // Undine: Flowing River
-  // Applying any status or buff heals self for 1% Max HP.
+  // Applying any status or buff heals self for 2% Max HP.
   // ---------------------------------------------------------------
   "flowing_river": {
     hitHooks: {},
     eventHooks: {
       "on_status_applied": (ctx, entity, gameState) => {
         if (ctx.source !== entity) return;
-        entity.heal(entity.maxHp * 0.01);
+        entity.heal(entity.maxHp * 0.02);
       }
     }
   },
@@ -252,14 +251,14 @@ export const passiveRegistry = {
   // Handled in onBattleStart and eventHooks.
   // ---------------------------------------------------------------
   "symbiotic_growth": {
-    onBattleStart: (entity) => {
-      entity.addShield(entity.maxHp * 0.25);
+    onBattleStart: (entity, allies, gameState) => {
+      entity.addShield(entity.maxHp * 0.25, entity, gameState);
     },
     hitHooks: {},
     eventHooks: {
       "on_turn_end": (ctx, entity, gameState) => {
         if (ctx.entity !== entity) return;
-        entity.addShield(entity.maxHp * 0.25);
+        entity.addShield(entity.maxHp * 0.25, entity, gameState);
       }
     }
   },
@@ -294,69 +293,109 @@ export const passiveRegistry = {
 
   // ---------------------------------------------------------------
   // Voidseeker: Eccentricity
-  // Adds +0.02x per stack of status across all enemies for each unique status.
+  // Adds +0.1x per stack of status across all enemies for each unique status.
   // Applied as an outgoing damage modifier, recalculated per hit.
   // ---------------------------------------------------------------
-  "eccentricity": {
-    hitHooks: {
-      on_hit: (ctx, entity, gameState) => {
-        if (ctx.attacker !== entity) return;
-        const enemies = gameState.getEnemies(entity);
-        const uniqueStatuses = new Set();
-        let totalStacks = 0;
-        for (const enemy of enemies) {
-          for (const [name, data] of enemy.statuses) {
-            uniqueStatuses.add(name);
-            totalStacks += data.stacks;
-          }
+"eccentricity": {
+  hitHooks: {
+    on_hit: (ctx, entity, gameState) => {
+      if (ctx.attacker !== entity) return;
+
+      const enemies = gameState.getEnemies(entity);
+
+      //  status -> total stacks across all enemies
+      const statusStacks = new Map();
+
+      for (const enemy of enemies) {
+        for (const [name, data] of enemy.statuses) {
+          const current = statusStacks.get(name) ?? 0;
+          statusStacks.set(name, current + data.stacks);
         }
-        // +0.02x per stack per unique status
-        const bonus = uniqueStatuses.size * totalStacks * 0.02;
-        ctx.baseDmg *= (1 + bonus);
       }
-    },
-    eventHooks: {}
+
+      let bonus = 1;
+
+      for (const [, stacks] of statusStacks) {
+        bonus *= (1 + (0.1 * stacks));
+      }
+      console.log(`veeker's bonus ${bonus}`)
+      ctx.baseDmg *= bonus;
+    }
+  },
+  eventHooks: {},
+  getHoverStats: (entity, gameState) => {
+    const enemies = gameState.getEnemies(entity);
+
+    //  status -> total stacks across all enemies
+    const statusStacks = new Map();
+
+    for (const enemy of enemies) {
+      for (const [name, data] of enemy.statuses) {
+        const current = statusStacks.get(name) ?? 0;
+        statusStacks.set(name, current + data.stacks);
+      }
+    }
+
+    let bonus = 1;
+
+    for (const [, stacks] of statusStacks) {
+      bonus *= (1 + (0.1 * stacks));
+    }
+    return {
+      "Damage Bonus": `${bonus}`,
+    };
+  },
+},
+
+  // ---------------------------------------------------------------
+  // Monk: Karma Sense
+  // Deal 1.5x damage to any enemy who has attacked you this turn.
+  // Tracked via _attackedMeThisTurn on the defender in takeDamage.
+  // Multiplier applied in damage.js collectSources.
+  // Reset at end of turn via eventHook.
+  // ---------------------------------------------------------------
+  "karma_sense": {
+    hitHooks: {},
+    eventHooks: {
+      "on_turn_end": (ctx, entity, gameState) => {
+        if (ctx.entity !== entity) return;
+        entity._attackedMeThisTurn = new Set();
+      }
+    }
   },
 
   // ---------------------------------------------------------------
   // Voidpest: Elasticity
-  // Buffs, debuffs, and multipliers affect it twice.
-  // Handled in addBuff and damage.js collectSources.
+  // All multipliers and buffs/debuffs apply twice in calculations.
+  // Handled in damage.js collectSources — sources doubled.
+  // Also doubles buff values in addBuff.
   // ---------------------------------------------------------------
   "elasticity": {
     hitHooks: {},
     eventHooks: {}
+    // damage.js checks for this and doubles all sources
+    // addBuff check is in Character.addBuff
   },
 
   // ---------------------------------------------------------------
   // Atlassy: Atlantian
   // If afflicted with Wet or Riptide, Normal becomes Water,
-  // all attacks 1.5x base DMG, Riptide spreads 50% instead of 25%.
+  // all attacks 2x base DMG, Riptide spreads 50% instead of 25%.
   // ---------------------------------------------------------------
   "atlantian": {
     hitHooks: {
       on_hit: (ctx, entity, gameState) => {
         if (ctx.attacker !== entity) return;
         if (!entity.hasStatus("Wet") && !entity.hasStatus("Riptide")) return;
-        // convert Normal to Water
-        ctx.attack = { ...ctx.attack, types: ctx.attack.types.map(t => t === "Normal" ? "Water" : t) };
-        ctx.baseDmg *= 1.5;
+        ctx.attack = {
+          ...ctx.attack,
+          types: ctx.attack.types.map(t => t === "Normal" ? "Water" : t),
+        };
+        ctx.baseDmg *= 2;
+        ctx.atlantisRiptideSpread = true;
       }
     },
     eventHooks: {}
-  },
-
-  // ---------------------------------------------------------------
-  // Harbinger: Lady Luck
-  // When % chances succeed for self or allies, gain +1 Base DMG to all attacks.
-  // ---------------------------------------------------------------
-  "lady_luck": {
-    hitHooks: {},
-    eventHooks: {
-      "on_chance_succeeded": (ctx, entity, gameState) => {
-        entity._baseDmgBonus = (entity._baseDmgBonus ?? 0) + 1;
-      }
-    }
   },
 
   // ---------------------------------------------------------------
@@ -382,18 +421,18 @@ export const passiveRegistry = {
 
   // ---------------------------------------------------------------
   // Robot: Impeccable Exterior
-  // Takes 50% less damage from status damage.
+  // Takes 75% less damage from status damage.
   // Handled in takeDamage when source is "status".
   // ---------------------------------------------------------------
   "impeccable_exterior": {
-    statusDamageReduction: 0.5,
+    statusDamageReduction: 0.75,
     hitHooks: {},
     eventHooks: {}
   },
 
   // ---------------------------------------------------------------
   // Duchess: Royal Privilege
-  // Apply Charmed (1) when landing a critical hit.
+  // Apply Confused (1) when landing a critical hit.
   // ---------------------------------------------------------------
   "royal_privilege": {
     hitHooks: {},
@@ -401,8 +440,93 @@ export const passiveRegistry = {
       "on_damage_dealt": (ctx, entity, gameState) => {
         if (ctx.attacker !== entity) return;
         if (!ctx.isCrit) return;
-        applyStatus(ctx.target, "Charmed", 1, gameState);
+        applyStatus(ctx.target, "Confused", 1, gameState);
       }
     }
+  },
+
+  // ---------------------------------------------------------------
+  // Cyborg: Repair Nanobots
+  // Heals 10% of Max HP at the end of turn.
+  // ---------------------------------------------------------------
+  "repair_nanobots": {
+    hitHooks: {},
+    eventHooks: {
+      "on_turn_end": (ctx, entity, gameState) => {
+        if (ctx.entity !== entity) return;
+        const healAmount = Math.floor(entity.maxHp * 0.10);
+        entity.heal(healAmount, gameState);
+        console.log(`  [Repair Nanobots] ${entity.name} heals for ${healAmount} HP`);
+      }
+    }
+  },
+
+  // ---------------------------------------------------------------
+  // Samurai: Honorable
+  // Enemies on extra action turns (Haste/Follow-up) cannot target Samurai.
+  // Checked in TurnEngine during Haste/Follow-up target selection.
+  // ---------------------------------------------------------------
+  "honorable": {
+    honorable: true,  // flag checked by TurnEngine
+    hitHooks: {},
+    eventHooks: {}
+  },
+
+  // ---------------------------------------------------------------
+  // Arsonist: Burning Frenzy
+  // Enemies with Burning take 25% more Fire damage.
+  // Applied as a per-source multiplier in damage.js collectSources.
+  // ---------------------------------------------------------------
+  "burning_frenzy": {
+    hitHooks: {},
+    eventHooks: {},
+    // Adds a damage source when attacker has this passive and target has Burning
+    // Checked in damage.js collectSources under "Attacker passive outgoing"
+    burningFrenzy: true,
+  },
+
+
+  "lady_luck": {
+    hitHooks: {},
+    eventHooks: {
+      // fires for ANY entity's % chance success — not just self
+      "on_chance_succeeded": (ctx, entity, gameState) => {
+        entity._baseDmgBonus = (entity._baseDmgBonus ?? 0) + 1;
+        console.log(`  [Lady Luck] ${entity.name} +1 base DMG bonus (total: ${entity._baseDmgBonus})`);
+        console.log(`  [Lady Luck] ${entity.name} +0.5 CR% (total: ${entity.crit.rate})`);
+
+      }
+    },
+    getHoverStats: (entity) => ({
+    "Bonus Base DMG": entity._baseDmgBonus ?? 0,
+    }),
+  },
+
+
+  "ruin_engine": {
+    hitHooks: {},
+    eventHooks: {
+        "on_entity_ko": (ctx, entity, gameState) => {
+          if (ctx.entity !== entity) return;
+          // Auto-fire Supernovae at 80% damage on death
+          const enemies = gameState.getEnemies?.(entity) ?? [];
+          if (enemies.length === 0) return;
+          const belowHalf = entity.currentHp < entity.maxHp * 0.5; // was below half before dying
+          const baseDmg   = Math.floor((belowHalf ? 350 : 100) * 0.5);
+          for (const enemy of enemies) {
+            if (!enemy.alive) continue;
+            const dmg = Math.round(
+              ((entity.level - 1) / 10 + 1) * baseDmg * (entity.getStat("int") / enemy.getStat("con"))
+            );
+            enemy.takeDamage(dmg, "hit", entity.name);
+            console.log(`  [Ruin Engine] Auto-Supernovae hits ${enemy.name} for ${dmg}!`);
+          }
+        }
+      },
+    // Handled directly in Character.getStat
+    getHoverStats: (entity) => ({
+      "Missing HP": entity.maxHp - entity.currentHp,
+      "STR/INT Bonus": `+${Math.floor((entity.maxHp - entity.currentHp) * 0.1)}`,
+    }),
   },
 };

@@ -1,97 +1,43 @@
-// src/test.js
-import { Character } from "./engine/Character.js";
+// src/test.js — Archer Follow-up test
+// Archer: Barrage grants Follow-up(1), Deadeye grants Follow-up(2)
+// After using a basic attack (Quick Shot), Follow-up should trigger extra basic attack
+
+import { loadTeam }   from "./engine/CharacterLoader.js";
 import { TurnEngine } from "./engine/TurnEngine.js";
 
-// --- PLAYER TEAM ---
-
-const monk = new Character({
-  name: "Monk",
-  level: 1,
-  stats: { hp: 1100, spd: 10, str: 15, int: 5, con: 40, res: 5 },
-  crit: { rate: 5, damage: 70 },
-  typeResists: {},
-  tagResists: { Vile: 2.0, Bio: 2.0 },
-  passive: "tranquility",
-  basicAttacks: [
-    {
-      name: "Wind Palm",
-      // two hits with different stats, types, and tags each
-      hits: [
-        {
-          baseDmg: 30,
-          atkStat: "str",
-          defStat: "con",
-          types: ["Normal"],
-          tags: ["Contact", "Melee", "Front"],
-        },
-        {
-          baseDmg: 45,
-          atkStat: "int",
-          defStat: "res",
-          types: ["Wind"],
-          tags: ["Magic", "Front"],
-        },
-      ],
-    }
-  ],
-  skills: [],
-});
-
-monk.row = "front";
-
-// --- ENEMY TEAM ---
-
-const dummy = new Character({
-  name: "Dummy",
-  level: 1,
-  stats: { hp: 500, spd: 5, str: 5, int: 5, con: 10, res: 10 },
-  crit: { rate: 0, damage: 0 },
-  typeResists: {},
-  tagResists: {},
-  basicAttacks: [
-    {
-      name: "Weak Slap",
-      baseDmg: 5,
-      atkStat: "str",
-      defStat: "con",
-      types: ["Normal"],
-      tags: ["Melee", "Front"],
-    }
-  ],
-  skills: [],
-});
-
-const rogue = new Character({
-  name: "Rogue",
-  level: 1,
-  stats: { hp: 600, spd: 35, str: 20, int: 5, con: 10, res: 10 },
-  crit: { rate: 20, damage: 150 },
-  typeResists: {},
-  tagResists: { Heavy: 1.5, Blunt: 1.25 },
-  passive: "high_roller",
-  basicAttacks: [
-    {
-      name: "Sneak Attack",
-      baseDmg: 30,
-      atkStat: "str",
-      defStat: "con",
-      types: ["Normal"],
-      tags: ["Sharp", "Back", "Grounded", "Melee"],
-      canTargetAnyone: true,
-    }
-  ],
-  skills: [],
-});
-
-dummy.row = "front";
-rogue.row  = "back";
+// Archer vs a tanky dummy — watch for Follow-up triggering after Quick Shot
+const playerTeam = await loadTeam(["archer"]);
+const enemyTeam  = await loadTeam(["paladin"]);
 
 const gameState = { fieldEffects: [] };
+const engine    = new TurnEngine(playerTeam, enemyTeam, gameState);
 
-const engine = new TurnEngine([monk], [dummy, rogue], gameState);
+// Archer: use Barrage on turn 1 to get Follow-up(1),
+// then Quick Shot on turn 2 to consume it.
+// After that just AI picks.
+let turn = 0;
+engine.pickAction = async (entity) => {
+  if (entity.name === "Archer") {
+    turn++;
+    if (turn === 1) {
+      // Barrage → grants Follow-up(1)
+      const barrage = entity.skills.find(s => s.name === "Barrage");
+      if (barrage && barrage.currentCd === 0) {
+        barrage.currentCd = barrage.cooldown + 1;
+        barrage.hasBeenUsed = true;
+        const enemies = engine.aliveIn(engine.getEnemyTeam(entity));
+        return { action: barrage, target: enemies[0] };
+      }
+    }
+    if (turn === 2) {
+      // Quick Shot → should trigger Follow-up after
+      const qs = entity.basicAttacks[0];
+      const enemies = engine.aliveIn(engine.getEnemyTeam(entity));
+      return { action: qs, target: enemies[0] };
+    }
+  }
+  // Default AI for everything else
+  return engine.aiPickAction(entity);
+};
 
-// Monk always uses Wind Palm
-// Enemies always use their basic attack
-engine.pickAction = (entity) => entity.basicAttacks[0];
-
-engine.run();
+await engine.run(8);

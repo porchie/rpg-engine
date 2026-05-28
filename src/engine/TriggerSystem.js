@@ -59,7 +59,8 @@ export const triggerRegistry = {
     init: (entity, trigger, state) => { state.count = 0; },
     eventHooks: {
       "on_damage_taken": (entity, ctx, state, trigger, gameState) => {
-        const allies = gameState.getAllies(entity);
+        // getAlliesAll includes dead allies — damage to a just-KO'd ally still counts
+        const allies = gameState.getAlliesAll?.(entity) ?? gameState.getAllies(entity);
         if (!allies.includes(ctx.target)) return false;
         state.count++;
         return state.count >= trigger.count;
@@ -85,7 +86,8 @@ export const triggerRegistry = {
     eventHooks: {
       "on_ko": (entity, ctx, state, trigger, gameState) => {
         if (ctx.target === entity) return false;
-        const allies = gameState.getAllies(entity);
+        // getAlliesAll includes dead — KO'd ally is already dead when event fires
+        const allies = gameState.getAlliesAll?.(entity) ?? gameState.getAllies(entity);
         return allies.includes(ctx.target);
       },
       "on_damage_taken": (entity, ctx, state, trigger) => {
@@ -276,7 +278,7 @@ export const triggerRegistry = {
       "on_status_applied": (entity, ctx, state, trigger, gameState) => {
         const enemies = gameState.getEnemies(entity);
         const unique = new Set(enemies.flatMap(e => [...e.statuses.keys()]));
-        return unique.size > trigger.count;
+        return unique.size >= trigger.count;
       }
     }
   },
@@ -322,7 +324,7 @@ export class TriggerSystem {
 
     // Wire each event hook
     for (const [event, handler] of Object.entries(def.eventHooks ?? {})) {
-      this.eventBus.on(event, `trigger_${event}_${entity.name}`, (ctx) => {
+      this.eventBus.on(event, `trigger_${event}_${entity.name}_${entity._uid}`, (ctx) => {
         if (entity.specialReady) return;  // already ready, don't re-fire
         if (!entity.alive) return;
 
@@ -352,7 +354,7 @@ export class TriggerSystem {
     const trigger = entity.special.trigger;
     const def = triggerRegistry[trigger.type];
     for (const event of Object.keys(def?.eventHooks ?? {})) {
-      this.eventBus.off(`trigger_${event}_${entity.name}`);
+      this.eventBus.off(`trigger_${event}_${entity.name}_${entity._uid}`);
     }
     this.states.delete(entity);
   }
