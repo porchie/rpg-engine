@@ -1,15 +1,15 @@
 // src/engine/TriggerSystem.js
 //
 // Each trigger type declares:
-//   init(entity, trigger, state)    — runs at registration, sets up state
-//   eventHooks: { eventName: fn }   — fn returns true when trigger fires
-//   reset(entity, state, trigger)   — called after special is used
+//   init(entity, trigger, state)    -- runs at registration, sets up state
+//   eventHooks: { eventName: fn }   -- fn returns true when trigger fires
+//   reset(entity, state, trigger)   -- called after special is used
 //
 // Adding a new trigger type = add an entry here. Nothing else changes.
 
 export const triggerRegistry = {
 
-  // Always available — Druid's Overgrown, Atlassy's Rebirth
+  // Always available -- Druid's Overgrown, Atlassy's Rebirth
   "none": {
     init: (entity) => { entity.specialReady = true; },
     eventHooks: {},
@@ -59,7 +59,7 @@ export const triggerRegistry = {
     init: (entity, trigger, state) => { state.count = 0; },
     eventHooks: {
       "on_damage_taken": (entity, ctx, state, trigger, gameState) => {
-        // getAlliesAll includes dead allies — damage to a just-KO'd ally still counts
+        // getAlliesAll includes dead allies -- damage to a just-KO'd ally still counts
         const allies = gameState.getAlliesAll?.(entity) ?? gameState.getAllies(entity);
         if (!allies.includes(ctx.target)) return false;
         state.count++;
@@ -86,7 +86,7 @@ export const triggerRegistry = {
     eventHooks: {
       "on_ko": (entity, ctx, state, trigger, gameState) => {
         if (ctx.target === entity) return false;
-        // getAlliesAll includes dead — KO'd ally is already dead when event fires
+        // getAlliesAll includes dead -- KO'd ally is already dead when event fires
         const allies = gameState.getAlliesAll?.(entity) ?? gameState.getAllies(entity);
         return allies.includes(ctx.target);
       },
@@ -128,19 +128,46 @@ export const triggerRegistry = {
     }
   },
 
-  // Pyro: inflict a total of N stacks of a specific status
+  // inflict a total of N stacks of a specific status
   "total_status_stacks_inflicted": {
     init: (entity, trigger, state) => { state.total = 0; },
     eventHooks: {
       "on_status_applied": (entity, ctx, state, trigger) => {
         if (ctx.source !== entity) return false;
-        if (ctx.statusName !== trigger.status) return false;
+        if (trigger.status !== "any" && ctx.statusName !== trigger.status) return false;
         state.total += ctx.stacks;
         console.log(`  [TRIGGER] ${entity.name}: ${state.total}/${trigger.count} ${trigger.status} stacks inflicted`);
         return state.total >= trigger.count;
       }
     },
     reset: (entity, state) => { state.total = 0; }
+  },
+
+
+  "flash_power_gained": {
+    init: (entity, trigger, state) => { state.count = 0; },
+    eventHooks: {
+      "on_status_applied": (entity, ctx, state, trigger) => {
+        if (ctx.target !== entity) return false;
+        if (ctx.statusName !== "Flash Power") return false;
+        state.count += ctx.stacks;
+        return state.count >= trigger.count;
+      }
+    },
+    reset: (entity, state) => { state.count = 0; }
+  },
+
+  "total_status_stacks_gained": {
+    init: (entity, trigger, state) => {  state.count = 0; },
+    eventHooks: {
+      "on_status_applied": (entity, ctx, state, trigger) => {
+        if (ctx.target !== entity) return false;
+        if (ctx.statusName !== trigger.status) return false;
+        state.count += ctx.stacks;
+        return state.count >= trigger.count;
+      }
+    },
+    reset: (entity, state) => { state.count = 0; }
   },
 
   // Salamander / Voidpest: take total damage >= threshold * maxHp
@@ -191,7 +218,23 @@ export const triggerRegistry = {
     },
     reset: (entity, state) => { state.total = 0; }
   },
-
+  
+  "total_heal_events": {
+    init: (entity, trigger, state) => { state.count = 0; },
+    eventHooks: {
+      "on_heal": (entity, ctx, state, trigger, gameState) => {
+        const t = trigger.target ?? "self";
+        if (t === "self" && ctx.target !== entity) return false;
+        if (t === "allies") {
+          const allies = gameState.getAlliesAll?.(entity) ?? [];
+          if (!allies.includes(ctx.target)) return false;
+        }
+        state.count++;
+        return state.count >= trigger.count;
+      }
+    },
+    reset: (entity, state) => { state.count = 0; }
+  },
   // Spotter: allied team total crits over N
   "team_total_crits": {
     init: (entity, trigger, state) => { state.count = 0; },
@@ -294,6 +337,22 @@ export const triggerRegistry = {
     },
     reset: (entity, state) => { state.count = 0; }
   },
+
+  "ally_deaths_in_turns": {
+    init: (entity, trigger, state) => { state.deathTurns = []; },
+    eventHooks: {
+      "on_ko": (entity, ctx, state, trigger, gameState) => {
+        const allies = gameState.getAlliesAll?.(entity) ?? [];
+        if (!allies.includes(ctx.entity) && ctx.entity !== entity) return false;
+        if (ctx.entity === entity) return false; // don't count own death
+        const turn = gameState.globalTurn;
+        state.deathTurns.push(turn);
+        state.deathTurns = state.deathTurns.filter(t => turn - t < trigger.turns);
+        return state.deathTurns.length >= trigger.kills;
+      }
+    },
+    reset: (entity, state) => { state.deathTurns = []; }
+  },
 };
 
 // ---------------------------------------------------------------
@@ -319,7 +378,7 @@ export class TriggerSystem {
     def.init?.(entity, trigger, state);
     this.states.set(entity, state);
 
-    // "none" type is always ready — no events to listen for
+    // "none" type is always ready -- no events to listen for
     if (trigger.type === "none") return;
 
     // Wire each event hook
@@ -337,7 +396,7 @@ export class TriggerSystem {
     }
   }
 
-  // Call after a special is used — resets counters and specialReady flag
+  // Call after a special is used -- resets counters and specialReady flag
   resetAfterUse(entity) {
     if (!entity.special?.trigger) return;
     const trigger = entity.special.trigger;

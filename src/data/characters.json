@@ -10,7 +10,7 @@
   },
   "swordsman": {
     "name": "Swordsman",
-    "stats": { "hp": 1000, "spd": 20, "str": 25, "int": 5, "con": 20, "res": 20 },
+    "stats": { "hp": 1000, "spd": 20, "str": 32, "int": 5, "con": 20, "res": 20 },
     "crit": { "rate": 10, "damage": 100 },
     "typeResists": {},
     "tagResists":  { "Ranged": 1.25, "Magic": 1.25, "Melee": 0.75, "Back": 1.5 },
@@ -23,7 +23,7 @@
 
   "rogue": {
     "name": "Rogue",
-    "stats": { "hp": 600, "spd": 40, "str": 20, "int": 5, "con": 15, "res": 15 },
+    "stats": { "hp": 600, "spd": 40, "str": 28, "int": 5, "con": 15, "res": 15 },
     "crit": { "rate": 20, "damage": 150 },
     "typeResists": {},
     "tagResists":  { "Heavy": 1.5, "Blunt": 1.25 },
@@ -31,25 +31,25 @@
     "row": "back",
     "basicAttacks": ["stab", "sneak_attack"],
     "skills": ["hemorrhage", "shadestep", "fakeout"],
-    "special": { "id": "lucky_coin", "trigger": { "type": "consecutive_crits", "count": 2 }, "cooldown": 7 }
+    "special": { "id": "lucky_coin", "trigger": { "type": "total_crits", "count": 3 }, "cooldown": 7 }
   },
 
   "elf": {
     "name": "Elf",
-    "stats": { "hp": 850, "spd": 20, "str": 17, "int": 17, "con": 17, "res": 20 },
+    "stats": { "hp": 850, "spd": 20, "str": 25, "int": 25, "con": 17, "res": 20 },
     "crit": { "rate": 10, "damage": 50 },
-    "typeResists": { "Fire": 1.5, "Dark": 1.25, "Bomb": 1.5, "Earth": 0.75, "Nature": -0.5 },
+    "typeResists": { "Fire": 1.5, "Dark": 1.25, "Bomb": 1.5, "Earth": 0.75, "Nature": 0.25 },
     "tagResists":  {},
     "passive": "natural_cure",
     "row": "back",
     "basicAttacks": ["arrow_shot"],
     "skills": ["breezy_arrow", "natures_grasp", "spirit_arrow"],
-    "special": { "id": "natures_eye", "trigger": { "type": "team_damage_instances", "count": 6 }, "cooldown": 5 }
+    "special": { "id": "natures_eye", "trigger": { "type": "team_damage_instances", "count": 8 }, "cooldown": 5 }
   },
 
   "wizard": {
     "name": "Wizard",
-    "stats": { "hp": 650, "spd": 12, "str": 6, "int": 35, "con": 11, "res": 20 },
+    "stats": { "hp": 650, "spd": 12, "str": 6, "int": 38, "con": 11, "res": 20 },
     "crit": { "rate": 10, "damage": 80 },
     "typeResists": {},
     "tagResists":  { "Melee": 1.5, "Contact": 1.5, "Blunt": 1.25, "Dark": 0.75, "Magic": 0.5 },
@@ -62,10 +62,10 @@
 
   "paladin": {
     "name": "Paladin",
-    "stats": { "hp": 1600, "spd": 8, "str": 23, "int": 12, "con": 28, "res": 28 },
+    "stats": { "hp": 1550, "spd": 8, "str": 28, "int": 9, "con": 28, "res": 28 },
     "crit": { "rate": 5, "damage": 30 },
-    "typeResists": { "Dark": 2.0, "Vile": 2.0, "Bio": 1.25, "Holy": -0.5 },
-    "tagResists":  {},
+    "typeResists": { "Dark": 2.0, "Bio": 1.25, "Holy": 0.5 },
+    "tagResists":  {"Vile": 2.0},
     "passive": "vow_of_purity",
     "row": "front",
     "basicAttacks": ["holy_strike", "divine_shield"],
@@ -75,24 +75,24 @@
 
   "archer": {
     "name": "Archer",
-    "stats": { "hp": 700, "spd": 23, "str": 30, "int": 7, "con": 14, "res": 16 },
+    "stats": { "hp": 850, "spd": 23, "str": 32, "int": 11, "con": 21, "res": 16 },
     "crit": { "rate": 5, "damage": 100 },
     "typeResists": {},
-    "tagResists":  { "Melee": 1.5, "Contact": 1.5, "Blunt": 1.25, "Ranged": 0.75 },
+    "tagResists":  { "Blunt": 1.25, "Ranged": 0.75 },
     "passive": "bullseye",
     "row": "back",
     "basicAttacks": ["quick_shot"],
     "skills": ["pinning_shot", "smeared_arrow", "barrage"],
-    "special": { "id": "deadeye", "trigger": { "type": "total_crits", "count": 8 }, "cooldown": 8 }
+    "special": { "id": "deadeye", "trigger": { "type": "total_crits", "count": 12 }, "cooldown": 8 }
   },
 
   "monk": {
     "name": "Monk",
-    "stats": { "hp": 1300, "spd": 12, "str": 18, "int": 11, "con": 38, "res": 14 },
+    "stats": { "hp": 1300, "spd": 12, "str": 18, "int": 11, "con": 40, "res": 14 },
     "crit": { "rate": 5, "damage": 70 },
     "typeResists": { "Bio": 2.0 },
     "tagResists":  { "Vile": 2.0 },
-    "passive": "karma_sense",
+    "passive": "tranquility",
     "row": "front",
     "basicAttacks": ["wind_palm"],
     "skills": ["close_quarters_strike", "sky_upper_palm", "meditative_trance"],
@@ -101,9 +101,9 @@
 
   "dryad": {
     "name": "Dryad",
-    "stats": { "hp": 1000, "spd": 13, "str": 10, "int": 22, "con": 20, "res": 20 },
+    "stats": { "hp": 1000, "spd": 13, "str": 10, "int": 25, "con": 20, "res": 20 },
     "crit": { "rate": 5, "damage": 50 },
-    "typeResists": { "Fire": 2.0, "Bio": 1.5, "Bomb": 1.5, "Water": -1.0, "Nature": -3.0 },
+    "typeResists": { "Fire": 2.0, "Bio": 1.5, "Bomb": 1.5, "Water": 0.5, "Nature": 0.1 },
     "tagResists":  {},
     "passive": "dendrophile",
     "row": "back",
@@ -114,9 +114,9 @@
 
   "druid": {
     "name": "Druid",
-    "stats": { "hp": 800, "spd": 18, "str": 28, "int": 28, "con": 28, "res": 18 },
+    "stats": { "hp": 850, "spd": 18, "str": 30, "int": 30, "con": 28, "res": 28 },
     "crit": { "rate": 10, "damage": 50 },
-    "typeResists": { "Fire": 1.75, "Bomb": 1.75, "Bio": 1.25, "Nature": -1.5 },
+    "typeResists": { "Fire": 1.75, "Bomb": 1.75, "Bio": 1.25, "Nature": 0.25 },
     "tagResists":  {},
     "passive": "entangling_forest",
     "row": "back",
@@ -127,10 +127,10 @@
 
   "pyro": {
     "name": "Pyro",
-    "stats": { "hp": 900, "spd": 21, "str": 18, "int": 28, "con": 20, "res": 15 },
+    "stats": { "hp": 900, "spd": 22, "str": 18, "int": 28, "con": 20, "res": 15 },
     "crit": { "rate": 10, "damage": 100 },
-    "typeResists": { "Water": 2.0, "Ice": 0.0, "Fire": 0.0 },
-    "tagResists":  { "Bomb": 1.5 },
+    "typeResists": { "Water": 2.0, "Ice": 0.25, "Fire": 0.1 },
+    "tagResists":  { },
     "passive": "burning_anguish",
     "row": "back",
     "basicAttacks": ["flame_jet"],
@@ -140,9 +140,9 @@
 
   "salamander": {
     "name": "Salamander",
-    "stats": { "hp": 1350, "spd": 10, "str": 19, "int": 8, "con": 20, "res": 45 },
+    "stats": { "hp": 1450, "spd": 10, "str": 19, "int": 8, "con": 21, "res": 45 },
     "crit": { "rate": 5, "damage": 60 },
-    "typeResists": { "Ice": 2.0, "Wind": 1.5, "Earth": 0.75, "Water": -0.5, "Fire": -0.75 },
+    "typeResists": { "Ice": 2.0, "Wind": 1.5, "Earth": 0.75, "Fire": 0.25 },
     "tagResists":  {},
     "passive": "hot_spot",
     "row": "front",
@@ -153,10 +153,10 @@
 
   "forger": {
     "name": "Forger",
-    "stats": { "hp": 1100, "spd": 12, "str": 27, "int": 7, "con": 26, "res": 23 },
+    "stats": { "hp": 1550, "spd": 12, "str": 27, "int": 17, "con": 35, "res": 27 },
     "crit": { "rate": 5, "damage": 50 },
-    "typeResists": { "Fire": 0.5, "Ice": 0.5, "Water": 0.5, "Normal": 0.5 },
-    "tagResists":  { "Ranged": 1.5, "Magic": 1.5, "Vile": 1.5, "Acidic": 1.5, "Bio": 1.5 },
+    "typeResists": { "Fire": 0.5, "Ice": 0.5, "Water": 1.5, "Normal": 0.5 },
+    "tagResists":  { "Acidic": 1.5 },
     "passive": "hot_iron",
     "row": "front",
     "basicAttacks": ["hot_coals", "smith"],
@@ -166,21 +166,21 @@
 
   "undine": {
     "name": "Undine",
-    "stats": { "hp": 1600, "spd": 21, "str": 13, "int": 22, "con": 28, "res": 28 },
+    "stats": { "hp": 1400, "spd": 21, "str": 13, "int": 25, "con": 28, "res": 28 },
     "crit": { "rate": 5, "damage": 50 },
-    "typeResists": { "Electric": 1.5, "Ice": 1.25, "Earth": 1.25, "Fire": 0.25, "Water": -1.0 },
+    "typeResists": { "Electric": 1.5, "Ice": 1.25, "Earth": 1.25, "Fire": 0.25, "Water": 0.1 },
     "tagResists":  {},
     "passive": "flowing_river",
     "row": "back",
     "basicAttacks": ["water_stream", "refreshing_stream"],
     "skills": ["soothing_wellspring", "spring_geyser", "water_bubble"],
-    "special": { "id": "fountain_of_revitalization", "trigger": { "type": "total_healed_percent", "threshold": 2.5 }, "cooldown": 6 }
+    "special": { "id": "fountain_of_revitalization", "trigger": { "type": "total_heal_events", "count": 15, "target": "allies" }, "cooldown": 6 }
   },
 
   "spotter": {
     "name": "Spotter",
-    "stats": { "hp": 800, "spd": 25, "str": 22, "int": 12, "con": 17, "res": 17 },
-    "crit": { "rate": 20, "damage": 100 },
+    "stats": { "hp": 850, "spd": 29, "str": 26, "int": 12, "con": 17, "res": 17 },
+    "crit": { "rate": 20, "damage": 150 },
     "typeResists": {},
     "tagResists":  { "Melee": 1.25 },
     "passive": "weakspotting",
@@ -192,10 +192,10 @@
 
   "scout": {
     "name": "Scout",
-    "stats": { "hp": 750, "spd": 35, "str": 26, "int": 10, "con": 19, "res": 12 },
+    "stats": { "hp": 850, "spd": 35, "str": 26, "int": 10, "con": 19, "res": 12 },
     "crit": { "rate": 10, "damage": 75 },
-    "typeResists": {},
-    "tagResists":  { "Heavy": 1.5, "Ice": 1.5 },
+    "typeResists": { "Ice": 1.5 },
+    "tagResists":  { "Heavy": 1.5, "Fast": 0.5 },
     "passive": "hasty_reporting",
     "row": "back",
     "basicAttacks": ["preemptive_fire"],
@@ -205,7 +205,7 @@
 
   "symbiote": {
     "name": "Symbiote",
-    "stats": { "hp": 500, "spd": 21, "str": 34, "int": 21, "con": 25, "res": 20 },
+    "stats": { "hp": 600, "spd": 21, "str": 34, "int": 21, "con": 25, "res": 20 },
     "crit": { "rate": 10, "damage": 100 },
     "typeResists": { "Fire": 1.5, "Bomb": 1.5, "Holy": 0.5, "Nature": 0.5 },
     "tagResists":  {},
@@ -218,46 +218,46 @@
 
   "duchess": {
     "name": "Duchess",
-    "stats": { "hp": 1000, "spd": 12, "str": 15, "int": 20, "con": 10, "res": 30 },
+    "stats": { "hp": 1000, "spd": 15, "str": 15, "int": 25, "con": 10, "res": 25 },
     "crit": { "rate": 5, "damage": 250 },
-    "typeResists": { "Void": 0.0 },
+    "typeResists": { "Void": 0.25 },
     "tagResists":  { "Back": 1.5, "Vile": 1.25, "Above": 0.0 },
     "passive": "royal_privilege",
     "row": "back",
     "basicAttacks": ["dainty_whack", "parasol_shift"],
     "skills": ["sweet_venom", "hidden_snake", "look_pretty"],
-    "special": { "id": "call_the_guards", "trigger": { "type": "take_any_damage" }, "cooldown": 10 }
+    "special": { "id": "call_the_guards", "trigger": { "type": "take_any_damage" }, "cooldown": 8 }
   },
 
   "robot": {
     "name": "Robot",
-    "stats": { "hp": 1000, "spd": 20, "str": 28, "int": 10, "con": 25, "res": 20 },
-    "crit": { "rate": 10, "damage": 50 },
-    "typeResists": { "Electric": 0.75, "Bio": 0.5 },
-    "tagResists":  { "Heavy": 1.5, "Piercing": 1.5, "Acidic": 1.5, "Water": 1.5 },
+    "stats": { "hp": 1000, "spd": 20, "str": 32, "int": 10, "con": 35, "res": 20 },
+    "crit": { "rate": 10, "damage": 75 },
+    "typeResists": { "Water": 1.5 , "Electric": 0.75, "Bio": 0.5 },
+    "tagResists":  { "Acidic": 1.5 },
     "passive": "impeccable_exterior",
-    "row": "front",
+    "row": "back",
     "basicAttacks": ["shock_pulse"],
     "skills": ["overvolt_discharge", "power_sink", "ion_bombard"],
-    "special": { "id": "ionocannon", "trigger": { "type": "flash_power_gained", "count": 3 }, "cooldown": 6 }
+    "special": { "id": "ionocannon", "trigger": { "type": "total_status_stacks_gained", "status": "Flash Power", "count": 3 }, "cooldown": 6 }
   },
 
   "samurai": {
     "name": "Samurai",
-    "stats": { "hp": 1000, "spd": 23, "str": 27, "int": 10, "con": 26, "res": 16 },
+    "stats": { "hp": 1000, "spd": 23, "str": 30, "int": 10, "con": 26, "res": 16 },
     "crit": { "rate": 10, "damage": 100 },
     "typeResists": {},
     "tagResists":  { "Magic": 1.25, "Ranged": 1.25, "Melee": 0.5 },
     "passive": "honorable",
-    "row": "front",
+    "row": "back",
     "basicAttacks": ["katana_cleave"],
     "skills": ["armor_split", "thousand_slices", "iaido"],
-    "special": { "id": "bladework_onslaught", "trigger": { "type": "total_status_stacks_inflicted", "status": "Exposed", "count": 10 }, "cooldown": 8 }
+    "special": { "id": "bladework_onslaught", "trigger": { "type": "total_status_stacks_inflicted", "status": "Exposed", "count": 10 }, "cooldown": 6 }
   },
 
   "cyborg": {
     "name": "Cyborg",
-    "stats": { "hp": 1400, "spd": 18, "str": 22, "int": 10, "con": 30, "res": 25 },
+    "stats": { "hp": 1450, "spd": 18, "str": 32, "int": 10, "con": 30, "res": 25 },
     "crit": { "rate": 5, "damage": 50 },
     "typeResists": { "Water": 1.5, "Nature": 0.75 },
     "tagResists":  {},
@@ -265,40 +265,40 @@
     "row": "front",
     "basicAttacks": ["cybernetic_punch", "cyberscan"],
     "skills": ["active_repair", "nanobot_assist", "cyberimpact"],
-    "special": { "id": "auto_defense_matrix", "trigger": { "type": "team_damage_instances", "count": 10 }, "cooldown": 8 }
+    "special": { "id": "auto_defense_matrix", "trigger": { "type": "team_damage_instances", "count": 10 }, "cooldown": 6 }
   },
 
   "arsonist": {
     "name": "Arsonist",
     "stats": { "hp": 1000, "spd": 32, "str": 17, "int": 21, "con": 21, "res": 21 },
-    "crit": { "rate": 5, "damage": 50 },
-    "typeResists": { "Water": 2.0, "Fire": -1.0 },
+    "crit": { "rate": 10, "damage": 50 },
+    "typeResists": { "Water": 2.0, "Fire": 0.5 },
     "tagResists":  {},
     "passive": "burning_frenzy",
     "row": "back",
     "basicAttacks": ["ember_spread"],
-    "skills": ["incinerator"],
-    "special": null
+    "skills": ["incinerator", "blazing_bomb", "postheat"],
+    "special": { "id": "sudden_scorch", "trigger": { "type": "total_status_stacks_inflicted", "status": "Burning", "count": 20 }, "cooldown": 6 }
   },
 
   "voidpest": {
     "name": "Voidpest",
-    "stats": { "hp": 2000, "spd": 9, "str": 18, "int": 18, "con": 28, "res": 28 },
-    "crit": { "rate": 0, "damage": 0 },
-    "typeResists": { "Holy": 2.0, "Void": 0.25, "Dark": 0.25 },
+    "stats": { "hp": 2000, "spd": 9, "str": 24, "int": 18, "con": 28, "res": 28 },
+    "crit": { "rate": 0, "damage": 110 },
+    "typeResists": { "Holy": 2.0, "Void": 0.25, "Dark": 0.75 },
     "tagResists":  {},
     "passive": "elasticity",
     "row": "front",
     "basicAttacks": ["goop_lobber", "consolidate"],
     "skills": ["malleable_goo", "void_rain_pest", "gelatinitity"],
-    "special": { "id": "ravenous_void", "trigger": { "type": "total_damage_taken_percent", "threshold": 1.2 }, "cooldown": 10 }
+    "special": { "id": "ravenous_void", "trigger": { "type": "total_damage_taken_percent", "threshold": 0.7 }, "cooldown": 10 }
   },
 
   "voidreaver": {
     "name": "Voidreaver",
-    "stats": { "hp": 825, "spd": 32, "str": 37, "int": 10, "con": 20, "res": 15 },
-    "crit": { "rate": 10, "damage": 100 },
-    "typeResists": { "Holy": 2.0, "Void": 0.25, "Dark": 0.25 },
+    "stats": { "hp": 925, "spd": 32, "str": 37, "int": 10, "con": 23, "res": 17 },
+    "crit": { "rate": 20, "damage": 100 },
+    "typeResists": { "Holy": 1.5, "Void": 0.5},
     "tagResists":  {},
     "passive": "voraciousness",
     "row": "back",
@@ -311,7 +311,7 @@
     "name": "Voidcreep",
     "stats": { "hp": 1350, "spd": 25, "str": 10, "int": 22, "con": 27, "res": 32 },
     "crit": { "rate": 1, "damage": 1 },
-    "typeResists": { "Holy": 2.0, "Void": 0.25, "Dark": 0.25 },
+    "typeResists": { "Holy": 2.0, "Void": 0.5, "Dark": 0.75 },
     "tagResists":  {},
     "passive": "insecurity",
     "row": "back",
@@ -322,9 +322,9 @@
 
   "voidseeker": {
     "name": "Voidseeker",
-    "stats": { "hp": 650, "spd": 27, "str": 25, "int": 37, "con": 15, "res": 25 },
+    "stats": { "hp": 750, "spd": 23, "str": 32, "int": 38, "con": 15, "res": 25 },
     "crit": { "rate": 10, "damage": 50 },
-    "typeResists": { "Holy": 2.0, "Void": 0.25, "Dark": 0.25 },
+    "typeResists": { "Holy": 2.0, "Void": 0.5},
     "tagResists":  {},
     "passive": "eccentricity",
     "row": "back",
@@ -334,7 +334,7 @@
   },
   "harbinger": {
     "name": "Harbinger",
-    "stats": { "hp": 700, "spd": 32, "str": 22, "int": 36, "con": 15, "res": 35 },
+    "stats": { "hp": 800, "spd": 32, "str": 22, "int": 36, "con": 20, "res": 35 },
     "crit": { "rate": 20, "damage": 150 },
     "typeResists": { "Normal": 1.25 },
     "tagResists":  {},
@@ -346,12 +346,12 @@
   },
   "atlassy": {
     "name": "Atlassy",
-    "stats": { "hp": 1250, "spd": 38, "str": 39, "int": 28, "con": 23, "res": 13 },
-    "crit": { "rate": 15, "damage": 125 },
-    "typeResists": { "Electric": 2.0, "Ice": 2.0, "Water": -2.0 },
+    "stats": { "hp": 1250, "spd": 38, "str": 38, "int": 25, "con": 20, "res": 13 },
+    "crit": { "rate": 15, "damage": 100 },
+    "typeResists": { "Electric": 2.0, "Ice": 2.0, "Water": 0.5 },
     "tagResists":  {},
     "passive": "atlantian",
-    "row": "front",
+    "row": "back",
     "basicAttacks": ["shark_blades"],
     "skills": ["dive", "shark_frenzy", "serrated_chomp"],
     "special": { "id": "rebirth_of_atlantis", "trigger": { "type": "none" }, "cooldown": 6 }
@@ -363,9 +363,363 @@
     "typeResists": {},
     "tagResists":  { "Melee": 0.5 },
     "passive": "ruin_engine",
-    "row": "front",
+    "row": "back",
     "basicAttacks": ["ruin_claw", "ruin_impact"],
     "skills": ["light_of_ruin", "ruin_blitz", "calamity_megalaser"],
     "special": { "id": "cataclysmic_supernovae", "trigger": { "type": "none" }, "cooldown": 99 }
+  },
+  "priestess": {
+    "name": "Priestess",
+    "stats": { "hp": 1350, "spd": 15, "str": 30, "int": 28, "con": 30, "res": 28 },
+    "crit": { "rate": 10, "damage": 75 },
+    "typeResists": { "Holy": 1.25, "Dark": 0.75 },
+    "tagResists":  { "Melee": 0.75 },
+    "passive": "light_of_the_night",
+    "row": "front",
+    "basicAttacks": ["moon_spike", "glimmering_moonlight", "shimmering_moonlight"],
+    "skills": ["moon_beams", "moonlit_embrace", "executor_kick"],
+    "special": { "id": "moon_of_the_slayer", "trigger": { "type": "total_heal_events", "count": 20, "target": "self" }, "cooldown": 10 }
+  },
+  "alchemist" : {
+    "name": "Alchemist",
+    "stats": { "hp": 1000, "spd": 23, "str": 13, "int": 28, "con": 13, "res": 25 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Water": 0.75, "Bio" : 0.75 },
+    "tagResists":  { "Melee": 1.25, "Back": 1.25, "Acidic" : 1.5 },
+    "passive": "experimental_confidence",
+    "row": "back",
+    "basicAttacks": ["acid_potion"],
+    "skills": ["miasmic_brew", "liquid_stimulants", "agonizing_acid"],
+    "special": { "id": "ultraconcoction", "trigger": { "type": "total_status_stacks_inflicted", "status": "any", "count": 12 }, "cooldown": 6 }
+  },
+  "trekker": {
+    "name": "Trekker",
+    "stats": { "hp": 900, "spd": 28, "str": 28, "int": 26, "con": 20, "res": 20 },
+    "crit": { "rate": 15, "damage": 75 },
+    "typeResists": { "Fire": 1.75, "Water": 0.5, "Ice" : 0.25, "Wind": 0.25},
+    "tagResists":  {},
+    "passive": "frostbite",
+    "row": "back",
+    "basicAttacks": ["frosty_shot", "icy_wind"],
+    "skills": ["glacial_arrow", "chilling_blast", "coldbite_shot"],
+    "special": { "id": "frostborne_predator", "trigger": { "type": "total_status_stacks_inflicted", "status": "Chill", "count": 12 }, "cooldown": 7 }
+  },
+  "wisp": {
+    "name": "Wisp",
+    "stats": { "hp": 1100, "spd": 13, "str": 12, "int": 24, "con": 22, "res": 34 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Dark": 1.5, "Holy": 1.5, "Normal": 0.25 },
+    "tagResists":  { "Magic": 1.5 ,"Melee": 0.1 },
+    "passive": "cursed_body",
+    "row": "front",
+    "basicAttacks": ["accursed_flame"],
+    "skills": ["soul_constrict", "mind_chains", "soul_illumination"],
+    "special": { "id": "dawn_soulstice", "trigger": { "type": "ally_ko_or_self_hp_below", "threshold": 0.0 }, "cooldown": 10 }
+  },
+  "naysayer": {
+    "name" : "Naysayer",
+    "stats": { "hp": 850, "spd": 20, "str": 28, "int": 28, "con": 25, "res": 25 },
+    "crit": { "rate": 1, "damage": 350 },
+    "typeResists": { "Normal" : 1.5, "Nature" : 0.75, "Bio" : 0.75 },
+    "tagResists":  { "Vile" : 0.5, "Magic": 0.75, "Melee": 1.5 },
+    "passive": "fated_doom",
+    "row": "back",
+    "basicAttacks": ["doom_within", "fate_of_misfortune", "fate_of_futility"],
+    "skills": ["doom_foretold", "wake_of_inevitability", "wake_of_desperation"],
+    "special": { "id": "fate_of_doom", "trigger": { "type": "total_status_stacks_inflicted", "status": "Fated", "count": 10 }, "cooldown": 9 }
+  },
+  "extinguisher": {
+    "name": "Extinguisher",
+    "stats": { "hp": 1000, "spd": 21, "str": 27, "int": 25, "con": 22, "res": 27 },
+    "crit": { "rate": 15, "damage": 75 },
+    "typeResists": { "Electric": 1.5, "Water": 0.5, "Fire": 0.25 },
+    "tagResists":  { "Melee": 1.25 },
+    "passive": "drenched",
+    "row": "back",
+    "basicAttacks": ["water_hose", "axe_hack"],
+    "skills": ["dousing_flow", "drenching_spray", "axetinguish"],
+    "special": { "id": "hypertorrent", "trigger": { "type": "total_status_stacks_inflicted", "status": "Wet", "count": 20 }, "cooldown": 7 }
+  },
+  "miner" : {
+    "earth dps woo! Buried applier" : 0,
+    "name" : "Miner",
+    "stats": { "hp": 1250, "spd": 25, "str": 34, "int": 15, "con": 30, "res": 15 },
+    "crit": { "rate": 10, "damage": 75 },
+    "typeResists": { "Earth": 0.75 },
+    "tagResists":  { "Below": 1.25, "Melee": 0.75 },
+    "passive": "underground_operations",
+    "row": "back",
+    "basicAttacks": ["mining_drill"],
+    "skills": ["burrow", "mine_blast", "drill_breaker"],
+    "special": { "id": "quarry_collapse", "trigger": { "type": "total_status_stacks_inflicted", "status": "Buried", "count": 15 }, "cooldown": 6 }
+  },
+  "shaman" : {
+    "name" : "Shaman",
+    "stats": { "hp": 1050, "spd": 20, "str": 12, "int": 28, "con": 20, "res": 20 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Earth": 0.75, "Electric": 0.5 },
+    "tagResists":  { "Melee": 1.5 },
+    "passive": "earth_spirits",
+    "row": "back",
+    "basicAttacks": ["stone_hex"],
+    "skills": ["subsuming_earth", "earth_totem", "geospirit_ritual"],
+    "special": { "id": "terrashatter", "trigger": { "type": "total_status_stacks_inflicted", "status": "Buried", "count": 30 }, "cooldown": 7 }
+  },
+
+  "nomad": {
+    "wind debuff/heal support!" : 0,
+    "name" : "Nomad",
+    "stats": { "hp": 1250, "spd": 28, "str": 20, "int": 26, "con": 29, "res": 27 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Wind": 0.75, "Bomb": 1.25 },
+    "tagResists":  { "Contact": 0.75, "Heavy": 1.5, "Fast": 0.5 },
+    "passive": "uplifting_breeze",
+    "row": "back",
+    "basicAttacks": ["wind_blade"],
+    "skills": ["gentle_breeze", "updraft", "tailwind"],
+    "special": { "id": "serene_zephyr", "trigger": { "type": "total_status_stacks_inflicted", "status": "Airborne", "count": 10 }, "cooldown": 6 }
+  },
+
+  "lancer" : {
+    "piercing and fast dps? gives self nitro for big damage? YEs!" : 0,
+    "name" : "Lancer",
+    "stats": { "hp": 1050, "spd": 22, "str": 31, "int": 12, "con": 15, "res": 15 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Ice": 1.25, "Wind": 0.75 },
+    "tagResists":  { "Melee": 0.75, "Fast": 0.75 },
+    "passive": "charging_momentum",
+    "row": "back",
+    "basicAttacks": ["lance_thrust"],
+    "skills": ["lance_rush", "full_speed_ahead", "charging_impaler"],
+    "special": { "id": "hyperpiercer","trigger": { "type": "total_status_stacks_gained", "status": "Nitro", "count": 10 }, "cooldown": 6 }
+  },
+
+  "plasmic" : {
+    "energy dps,overload applicator, aoe dps, spread damager and supportive semitank" : 0,
+    "name" : "Plasmic",
+    "stats": { "hp": 1150, "spd": 29, "str": 21, "int": 33, "con": 28, "res": 29 },
+    "crit": { "rate": 15, "damage": 150 },
+    "typeResists": { "Chaotic": 0.75 },
+    "tagResists":  { "Ranged": 0.75 },
+    "passive": "energy_cell",
+    "row": "back",
+    "basicAttacks": ["plasma_shot", "blink"],
+    "skills": ["plasma_grenade", "energy_bubble", "plasma_arsenal"],
+    "special": { "id": "plasmatism","trigger": { "type": "none" }, "cooldown": 5 }
+ 
+  },
+
+  "cleric" : {
+    "name": "Cleric",
+    "stats": { "hp": 1300, "spd": 18, "str": 13, "int": 28, "con": 23, "res": 31 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Dark": 1.5, "Bio": 1.25, "Holy": 0.5 },
+    "tagResists":  { "Vile": 1.5, "Magic": 0.75 },
+    "passive": "vow_of_purity",
+    "row": "back",
+    "basicAttacks": ["smite", "pray"],
+    "skills": ["purify", "holy_light", "divine_pact"],
+    "special": { "id": "prayer_to_the_true_god", "trigger": { "type": "ally_ko_or_self_hp_below", "threshold": 0.5 }, "cooldown": 12 }
+  
+  },
+  "voltilizer":{
+    "name": "Voltilizer",
+    "stats": { "hp": 900, "spd": 34, "str": 21, "int": 32, "con": 17, "res": 27 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Earth" : 1.5, "Electric" : 0.5 },
+    "tagResists":  { },
+    "passive": "stray_wire",
+    "row": "back",
+    "basicAttacks": ["jolt", "connect"],
+    "skills": ["jumpstart", "capacitor", "tesla_coil"],
+    "special": { "id": "voltaic_discharge", "trigger": { "type": "total_status_stacks_inflicted", "status": "Shocked", "count": 20 }, "cooldown": 5 }
+  },
+  "gunner" : {
+    "name": "Gunner",
+    "stats": { "hp": 1000, "spd": 20, "str": 32, "int": 25, "con": 18, "res": 18 },
+    "crit": { "rate": 10, "damage": 75 },
+    "typeResists": { "Bomb": 0.75 },
+    "tagResists":  { "Ranged": 0.75, "Melee": 1.5 },
+    "passive": "steadfast_veteran",
+    "row": "back",
+    "basicAttacks": ["rifle_fire", "reload"],
+    "skills": ["speedload", "medkit", "headpopper"],
+    "special": { "id": "mark_of_a_marksman", "trigger": { "type": "total_crits", "count": 3 }, "cooldown": 4 }
+ 
+  },
+  "hunter" : {
+    "snared + frozen ice dps" : 0,
+    "name": "Hunter",
+    "stats": { "hp": 1250, "spd": 26, "str": 32, "int": 15, "con": 25, "res": 25 },
+    "crit": { "rate": 10, "damage": 50 },
+    "typeResists": { "Nature": 0.75, "Ice": 0.75 },
+    "tagResists":  { "Ranged": 0.75, "Melee": 0.75, "Magic": 1.5 },
+    "passive": "opportunistic",
+    "row": "back",
+    "basicAttacks": ["heavy_barrel"],
+    "skills": ["netgun", "cold_trap", "frostbite_shells"],
+    "special": { "id": "embrittled_shattering", "trigger": { "type": "all_skills_used" }, "cooldown": 6 }
+ 
+  },
+  "disarralion": {
+    "melee chaotic dps with %chances" : 0,
+    "name": "Disarralion",
+    "stats": { "hp": 1150, "spd": 29, "str": 33, "int": 20, "con": 25, "res": 25 },
+    "crit": { "rate": 30, "damage": 100 },
+    "typeResists": { "Normal": 1.25 },
+    "tagResists":  {},
+    "passive": "disarradiance",
+    "row": "back",
+    "basicAttacks": ["disarray_dicer"],
+    "skills": ["entropic_endothermia", "discordian_discharge", "chaotic_conflagration"],
+    "special": { "id": "havoc_helstorm", "trigger": { "type": "chance_successes_total", "count": 25 }, "cooldown": 6 }
+  },
+  "beefcake": {
+    "normal contact melee tank with ability to give simple" : 0,
+    "name": "Beefcake",
+    "stats": { "hp": 1600, "spd": 8, "str": 32, "int": 5, "con": 42, "res": 15 },
+    "crit": { "rate": 5, "damage": 75 },
+    "typeResists": {},
+    "tagResists":  { "Magic": 1.25, "Ranged": 1.25, "Melee": 0.75, "Contact": 0.75 },
+    "passive": "thick_skin",
+    "row": "front",
+    "basicAttacks": ["haymaker", "iron_grip"],
+    "skills": ["pumping_iron", "headbutt", "body_block"],
+    "special": { "id": "maximum_overdrive", "trigger": { "type": "team_damage_instances", "count": 12 }, "cooldown": 8 }
+  },
+  "harpy" : {
+    "wind dps with self-airborne and big bleed+airborne dmg" : 0,
+    "name": "Harpy",
+    "stats": { "hp": 850, "spd": 35, "str": 35, "int": 15, "con": 15, "res": 20 },
+    "crit": { "rate": 15, "damage": 125 },
+    "typeResists": { "Electric" : 1.5, "Ice" : 1.5, "Wind": 0.5 },
+    "tagResists":  { "Heavy": 1.75, "Blunt": 1.5, "Below": 0.25, "Grounded": 0.25 },
+    "passive": "aerial_predator",
+    "row": "back",
+    "basicAttacks": ["feather_barrage", "soar"],
+    "skills": ["gale_slash", "twister", "skydive"],
+    "special": { "id": "hurricane", "trigger": { "type": "none" }, "cooldown": 8 }
+  },
+  "android" : {
+    "electric support/dps, probably an electric based buffer that is a focused/haste applicator" : 0,
+    "name": "Android",
+    "stats": { "hp": 1150, "spd": 22, "str": 18, "int": 28, "con": 26, "res": 26 },
+    "crit": { "rate": 10, "damage": 75 },
+    "typeResists": { "Water": 1.5, "Earth": 1.5, "Electric": 0.2 },
+    "tagResists":  {},
+    "passive": "cyber_protocol",
+    "row": "back",
+    "basicAttacks": ["electric_buzz", "overclock"],
+    "skills": ["circuit_surge", "synchronize", "emergency_reboot"],
+    "special": { "id": "hyperdrive", "trigger": { "type": "total_status_stacks_inflicted", "status": "Focused", "count": 8 }, "cooldown": 6 }
+  },
+  "dancer" : {
+    "wind support with a lot of general utility (so not really airborne applier, moreso buffs, shield)" : 0,
+    "should have a full team attack skill? will use all allies' basic atk on target?" : 0,
+    "name": "Dancer",
+    "stats": { "hp": 1050, "spd": 30, "str": 25, "int": 25, "con": 20, "res": 31 },
+    "crit": { "rate": 10, "damage": 50 },
+    "typeResists": { "Wind": 0.75 },
+    "tagResists":  { "Vile": 1.5, "Front": 0.75},
+    "passive": "festive_fervor",
+    "row": "back",
+    "basicAttacks": ["twirl", "cute_pose"],
+    "skills": ["spotlight", "encore", "idol_chant"],
+    "special": { "id": "grand_finale", "trigger": { "type": "total_status_stacks_inflicted", "status": "any", "count": 8 }, "cooldown": 6 }
+  },
+  "doktor" : {
+    "bio support / debuffer. Grossed and Diseased" : 0,
+    "name": "Doktor",
+    "stats": { "hp": 1250, "spd": 21, "str": 15, "int": 27, "con": 18, "res": 26 },
+    "crit": { "rate": 10, "damage": 50 },
+    "typeResists": { "Bio": 0.5 , "Fire": 1.25, "Bomb" : 1.25},
+    "tagResists":  { "Vile": 0.5 },
+    "passive": "infectious",
+    "row": "back",
+    "basicAttacks": ["big_syringe", "blood_splotch"],
+    "skills": ["patchup", "biohazardous_payload", "adrenaline_booster"],
+    "special": { "id": "viral_antagonist", "trigger": { "type": "ally_hp_below", "threshold": 0.5 }, "cooldown": 8 }
+  },
+  "general" : {
+    "bomb/normal/above dps" : 0,
+    "name": "General",
+    "stats": { "hp": 950, "spd": 18, "str": 20, "int": 30, "con": 18, "res": 22 },
+    "crit": { "rate": 10, "damage": 100 },
+    "typeResists": { "Bomb": 0.5 },
+    "tagResists":  { "Below": 1.5, "Grounded": 1.5 },
+    "passive": "armament_superiority",
+    "row": "back",
+    "basicAttacks": ["artillery_strike", "suppression_fire"],
+    "skills": ["cluster_bomb", "carpet_bombing", "airstrike_barrage"],
+    "special": { "id": "awe_of_bombardment", "trigger": { "type": "total_status_stacks_inflicted", "status": "Exposed", "count": 10 }, "cooldown": 7 }
+  },
+  "golem" : {
+    "earth tank who scales from shield (or con?)" : 0,
+    "name": "Golem",
+    "stats": { "hp": 1800, "spd": 6, "str": 10, "int": 10, "con": 40, "res": 25 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Normal": 0.5, "Fire": 0.5, "Water": 1.5, "Bomb": 1.5, "Electric": 0.5 },
+    "tagResists":  { "Heavy": 1.5, "Acidic": 1.25 },
+    "passive": "living_stone",
+    "row": "front",
+    "basicAttacks": ["stone_fist", "fortify"],
+    "skills": ["boulder_toss",  "seismic_slam", "earthen_wall"],
+    "special": { "id": "tectonic_collapse", "trigger": { "type": "shield_applied_to_self_percent", "threshold": 1.0 }, "cooldown": 8 }
+  },
+  "fridgling": {
+    "ice support healer" : 0,
+    "name": "Fridgling",
+    "stats": { "hp": 1200, "spd": 22, "str": 10, "int": 25, "con": 28, "res": 30 },
+    "crit": { "rate": 5, "damage": 50 },
+    "typeResists": { "Fire": 1.75, "Electric": 1.5, "Ice": 0.1, "Water": 0.5 },
+    "tagResists":  {},
+    "passive": "permafrost",
+    "row": "back",
+    "basicAttacks": ["frost_touch", "ice_patch"],
+    "skills": ["glacial_barrier", "frozen_embrace", "blizzard_breath"],
+    "special": { "id": "absolute_zero", "trigger": { "type": "total_status_stacks_inflicted", "status": "any", "count": 12 }, "cooldown": 8 }
+  },
+  "necromancer": {
+    "dark skele summoner with magic dps, " : 0,
+    "name": "Necromancer",
+    "stats": { "hp": 650, "spd": 16, "str": 18, "int": 28, "con": 15, "res": 28 },
+    "crit": { "rate": 10, "damage": 75 },
+    "typeResists": { "Dark": 0.5, "Holy": 2.0 },
+    "tagResists":  {},
+    "passive": "undying_legion",
+    "row": "back",
+    "basicAttacks": ["dark_bolt", "raise_skeleton"],
+    "skills": ["bone_volley", "death_pact", "spiteful_curse"],
+    "special": { "id": "army_of_darkness", "trigger": { "type": "ally_deaths_in_turns", "kills": 2, "turns": 5 }, "cooldown": 8 }
+  },
+  "deathliege": {
+    "dark physical dps with summon, " : 0,
+    "name": "Deathliege",
+    "stats": { "hp": 1100, "spd": 20, "str": 36, "int": 18, "con": 25, "res": 18 },
+    "crit": { "rate": 15, "damage": 125 },
+    "typeResists": { "Dark": 0.25, "Holy": 2.0, "Normal": 0.75 },
+    "tagResists":  { "Magic": 1.25 },
+    "passive": "dark_hunger",
+    "row": "front",
+    "basicAttacks": ["shadow_smash", "soul_siphon"],
+    "skills": ["terror_slash", "raise_spectre", "death_grasp"],
+    "special": { "id": "summon_death_eater", "trigger": { "type": "kills_in_turns", "kills": 1, "turns": 99 }, "cooldown": 99 }
+  },
+  "scorpious" : {
+    "bio poison dps, applies a lot of poison and deals big bio dmg" : 0,
+    "name": "Scorpious",
+    "stats": { "hp": 950, "spd": 28, "str": 31, "int": 16, "con": 18, "res": 22 },
+    "crit": { "rate": 10, "damage": 75 },
+    "typeResists": { "Fire": 1.5, "Holy": 1.25 },
+    "tagResists":  { "Vile": 0.5 },
+    "passive": "hypertoxin",
+    "row": "back",
+    "basicAttacks": ["venomous_sting", "poison_spray"],
+    "skills": ["toxic_flurry", "virulent_sting", "plague_cloud"],
+    "special": { "id": "lethal_injection", "trigger": { "type": "total_status_stacks_inflicted", "status": "Poisoned", "count": 20 }, "cooldown": 7 }
+  },
+  "viking" :{
+    "ice dps and semitank, probably big on giving self a damage buff" : 0
   }
+
 }

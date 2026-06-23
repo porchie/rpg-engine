@@ -1,17 +1,17 @@
 // src/engine/Targeting.js
 //
-//   scope — who gets hit
-//     "single"  — one target (default)
-//     "all"     — every enemy
-//     "row"     — entire row of the selected primary target
-//     "splash"  — primary target takes main hits, others take splashHits
+//   scope -- who gets hit
+//     "single"  -- one target (default)
+//     "all"     -- every enemy
+//     "row"     -- entire row of the selected primary target
+//     "splash"  -- primary target takes main hits, others take splashHits
 //
-//   pool — enemy targeting rules (unchanged from before)
-//     "front"   — front row only, or back if front is empty (default)
-//     "back"    — can select back row even if front row exists
-//     "anyone"  — unrestricted (ignores row/Targeted/Unassuming)
+//   pool -- enemy targeting rules (unchanged from before)
+//     "front"   -- front row only, or back if front is empty (default)
+//     "back"    -- can select back row even if front row exists
+//     "anyone"  -- unrestricted (ignores row/Targeted/Unassuming)
 //
-//   canTargetAllies — optional boolean
+//   canTargetAllies -- optional boolean
 //     When true, ANY alive ally is also selectable as a target.
 //     If the chosen target is an ally, attack.allyEffect fires instead.
 //     Enemy targeting pool rules are unaffected.
@@ -34,14 +34,14 @@ function normalizeTargeting(targeting) {
 }
 
 // ---------------------------------------------------------------
-// canTargetAllies — true if attack can also target allies
+// canTargetAllies -- true if attack can also target allies
 // ---------------------------------------------------------------
 export function canTargetAllies(attack) {
   return normalizeTargeting(attack.targeting).canTargetAllies;
 }
 
 // ---------------------------------------------------------------
-// getReachableTargets — all targets this action can reach (for AI)
+// getReachableTargets -- all targets this action can reach (for AI)
 // ---------------------------------------------------------------
 export function getReachableTargets(attacker, attack, enemies, allies = []) {
   if (enemies.length === 0 && allies.length === 0) return [];
@@ -71,7 +71,7 @@ function applyPoolRestrictions(enemies, ignoreRow) {
 }
 
 // ---------------------------------------------------------------
-// selectPrimaryTarget — random pick from valid pool
+// selectPrimaryTarget -- random pick from valid pool
 // ---------------------------------------------------------------
 export function selectPrimaryTarget(attacker, attack, enemies, allies = []) {
   if (enemies.length === 0 && allies.length === 0) return null;
@@ -112,7 +112,7 @@ function pickRandom(arr) {
 }
 
 // ---------------------------------------------------------------
-// resolveHitList — expand primary into full target+hit list
+// resolveHitList -- expand primary into full target+hit list
 // ---------------------------------------------------------------
 export function resolveHitList(attacker, attack, primaryTarget, allEnemies, gameState) {
   const { scope } = normalizeTargeting(attack.targeting);

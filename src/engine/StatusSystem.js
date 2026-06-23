@@ -2,9 +2,10 @@
 
 import { passiveRegistry } from "./PassiveRegistry.js";
 import { registerHooks, unregisterHooks } from "./Registry.js";
+import { resolveSource } from "./damage.js";
 
 // ---------------------------------------------------------------
-// tryReduceStacks — single choke point for ALL stack loss
+// tryReduceStacks -- single choke point for ALL stack loss
 // source: "turn_decay"|"hit"|"elemental"|"condition"|"passive"|"soothe"|"cleanse"|"dispel"|"decay"
 // ---------------------------------------------------------------
 export function tryReduceStacks(entity, statusName, amount, source, gameState) {
@@ -16,7 +17,7 @@ export function tryReduceStacks(entity, statusName, amount, source, gameState) {
     if (effect.blocksStackLoss?.(source)) return false;
   }
 
-  // Entity level block (Limbo — blocks turn_decay, never blocks itself)
+  // Entity level block (Limbo -- blocks turn_decay, never blocks itself)
   if (statusName !== "Limbo" && entity.hasStatus("Limbo")) {
     if (statusRegistry["Limbo"].blocksStackLoss(source)) return false;
   }
@@ -62,7 +63,7 @@ export function applyStatus(entity, statusName, stacks, gameState) {
   // Conduit: transforms all stacks into the incoming status
   if (entity.hasStatus("Conduit")) {
     const def = statusRegistry[statusName];
-    if (!def?.conduitImmune) {
+    if (!def?.conduitImmune && def?.type !== "positive") {
       const conduitStacks = entity.getStatus("Conduit").stacks;
       entity.statuses.delete("Conduit");
       if (gameState?.systems) unregisterHooks("Conduit", entity, gameState.systems);
@@ -116,11 +117,12 @@ export function applyStatus(entity, statusName, stacks, gameState) {
 // processTurnEnd
 // ---------------------------------------------------------------
 export function processTurnEnd(entity, gameState) {
-  // Buff/debuff decay — 5% of original per turn
+  // Buff/debuff decay -- 0.05 flat decay per.
   for (const [stat, mods] of entity.buffs) {
+    if (stat === "hp") continue;
     for (const mod of mods) {
       const decayRate   = 0.05 + ((mod.decayBonus ?? 0) * 0.05);
-      const decayAmount = Math.abs(mod.original) * decayRate;
+      const decayAmount = decayRate;
       if (mod.value > 0) mod.value = Math.max(0, mod.value - decayAmount);
       else               mod.value = Math.min(0, mod.value + decayAmount);
     }
@@ -128,7 +130,7 @@ export function processTurnEnd(entity, gameState) {
     entity.buffs.set(stat, mods.filter(m => Math.abs(m.value) > 0.0001));
   }
 
-  // Status turn effects — snapshot to avoid mutation issues
+  // Status turn effects -- snapshot to avoid mutation issues
   for (const [statusName, statusData] of [...entity.statuses]) {
     const def = statusRegistry[statusName];
     if (!def) continue;
@@ -138,17 +140,6 @@ export function processTurnEnd(entity, gameState) {
     }
   }
 
-  // Natural Cure extra debuff decay
-  if (entity.extraDebuffDecay) {
-    for (const [statusName] of entity.statuses) {
-      const def = statusRegistry[statusName];
-      if (def?.type === "negative") {
-        tryReduceStacks(entity, statusName, entity.extraDebuffDecay, "turn_decay", gameState);
-        break;
-      }
-    }
-    entity.extraDebuffDecay = 0;
-  }
 
   gameState?.eventBus?.emit("on_turn_end", { entity });
 
@@ -156,6 +147,48 @@ export function processTurnEnd(entity, gameState) {
     gameState?.eventBus?.emit("on_turn_end_no_damage", { entity });
   }
   entity._tookDamageThisTurn = false;
+}
+
+export function resolveStatusDamage(amount, types, tags, target, gameState) {
+  const sources = [];
+
+  // Type resists — one source per type
+  for (const type of types ?? []) {
+    if (target.typeResists?.[type] !== undefined) {
+      sources.push([target.typeResists[type]]);
+    }
+  }
+
+  // Tag resists — one source per tag
+  for (const tag of tags ?? []) {
+    if (target.tagResists?.[tag] !== undefined) {
+      sources.push([target.tagResists[tag]]);
+    }
+  }
+
+  // Status damage modifiers — one source per status
+  for (const [statusName] of target.statuses) {
+    const def = statusRegistry[statusName];
+    if (!def?.damageModifiers) continue;
+    const mults = [];
+    for (const type of types ?? []) {
+      if (def.damageModifiers.types?.[type] !== undefined) mults.push(def.damageModifiers.types[type]);
+    }
+    for (const tag of tags ?? []) {
+      if (def.damageModifiers.tags?.[tag] !== undefined) mults.push(def.damageModifiers.tags[tag]);
+    }
+    if (def.flatDamageMultiplier) mults.push(def.flatDamageMultiplier);
+    if (mults.length > 0) sources.push(mults);
+  }
+
+  // Passive damage reduction — one source
+  const passiveDef = passiveRegistry[target.passive?.name ?? target.passive];
+  const passiveReduction = passiveDef?.statusDamageReduction ?? 1;
+  if (passiveReduction !== 1) sources.push([passiveReduction]);
+
+  const totalMultiplier = sources.reduce((acc, mults) => acc * resolveSource(mults), 1);
+
+  return Math.max(0, Math.round(amount * totalMultiplier));
 }
 
 // ---------------------------------------------------------------
@@ -210,7 +243,7 @@ export const statusRegistry = {
     decaysPerTurn: 1,
     hitHooks: {},
     eventHooks: {}
-    // +25% CRD, +10% CR% per stack — read by rollCrit
+    // +25% CRD, +10% CR% per stack -- read by rollCrit
   },
 
   "Nimble": {
@@ -266,8 +299,8 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Empowered");
       if (!status) return;
-      entity.addBuff("str", 0.3, "Empowered");
-      entity.addBuff("con", 0.3, "Empowered");
+      entity.addBuff("str", 0.3, "Empowered", gameState);
+      entity.addBuff("con", 0.3, "Empowered", gameState);
       tryReduceStacks(entity, "Empowered", 1, "turn_decay", gameState);
     }
   },
@@ -280,8 +313,8 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Focused");
       if (!status) return;
-      entity.addBuff("int", 0.3, "Focused");
-      entity.addBuff("res", 0.3, "Focused");
+      entity.addBuff("int", 0.3, "Focused", gameState);
+      entity.addBuff("res", 0.3, "Focused", gameState);
       tryReduceStacks(entity, "Focused", 1, "turn_decay", gameState);
     }
   },
@@ -315,8 +348,8 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Protected");
       if (!status) return;
-      entity.addBuff("con", 0.3, "Protected");
-      entity.addBuff("res", 0.3, "Protected");
+      entity.addBuff("con", 0.3, "Protected", gameState);
+      entity.addBuff("res", 0.3, "Protected", gameState);
       tryReduceStacks(entity, "Protected", 1, "turn_decay", gameState);
     }
   },
@@ -362,8 +395,8 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const stats = ["str", "int", "con", "res", "spd"];
       const randomStat = stats[Math.floor(Math.random() * stats.length)];
-      entity.addBuff(randomStat, 0.1, "Strange");
-      console.log(`  [STATUS] ${entity.name}: Strange grants +10% ${randomStat}`);
+      entity.addBuff(randomStat, 0.2, "Strange", gameState);
+      console.log(`  [STATUS] ${entity.name}: Strange grants +20% ${randomStat}`);
       tryReduceStacks(entity, "Strange", 1, "turn_decay", gameState);
     }
   },
@@ -371,17 +404,9 @@ export const statusRegistry = {
   "Nitro": {
     type: "positive",
     decaysPerTurn: 0,
-    statModifiers: { spd: 0.5 }, // +50% SPD per stack
-    // Fast damage bonus handled in damage.js outgoingDamageModifiers
+    statModifiers: { spd: 0.35 }, // +35% SPD per stack
     outgoingDamageModifiers: { tags: { Fast: 1.5 } },
     hitHooks: {
-      post_hit: (ctx, entity, gameState) => {
-        if (ctx.target !== entity) return;
-        if (ctx.attack.tags?.includes("Snared")) {
-          entity.statuses.delete("Nitro");
-          unregisterHooks("Nitro", entity, gameState.systems);
-        }
-      }
     },
     eventHooks: {},
     onTurnEnd: (entity, data, gameState) => {
@@ -392,8 +417,8 @@ export const statusRegistry = {
   "Leadskin": {
     type: "positive",
     decaysPerTurn: 0,
-    flatDamageMultiplier: 0.1,  // 90% damage reduction — all sources
-    statModifiers: { spd: -0.5 }, // -50% SPD per stack
+    flatDamageMultiplier: 0.1,  // 90% damage reduction -- all sources
+    statModifiers: { spd: -0.25 }, // -25% SPD per stack
     damageModifiers: {
       types: { Fire: 6.0, Electric: 6.0, Energy: 6.0 },
       tags:  { Acidic: 6.0 }
@@ -408,8 +433,17 @@ export const statusRegistry = {
   "Simple": {
     type: "positive",
     decaysPerTurn: 1,
-    outgoingDamageModifiers: {}, // +25% Normal per stack — handled per stack in damage.js
-    hitHooks: {},
+    outgoingDamageModifiers: {}, // +25% Normal per stack 
+    hitHooks: {
+      on_hit: (ctx, entity, gameState) => {
+        if (ctx.attacker !== entity) return;
+        if (!entity.hasStatus("Simple")) return;
+        if(!ctx.attack.types?.includes("Normal")) return;
+        const simpleStacks = entity.getStatus("Simple").stacks;
+        const mult = 1 + (simpleStacks * 0.25);
+        ctx.baseDmg *= mult;
+      }
+    },
     eventHooks: {}
   },
 
@@ -418,12 +452,12 @@ export const statusRegistry = {
     decaysPerTurn: 0,
     hitHooks: {},
     eventHooks: {}
-    // Consumed on basic attack use — TurnEngine checks and grants extra action
+    // Consumed on basic attack use -- TurnEngine checks and grants extra action
   },
 
   "Runic Atlantis": {
     type: "positive",
-    decaysPerTurn: 0,  // manually ticked in onTurnEnd
+    decaysPerTurn: 0,  
     blocksStackLoss: (source) => source !== "turn_decay",
     hitHooks: {
       post_hit: (ctx, entity, gameState) => {
@@ -448,8 +482,12 @@ export const statusRegistry = {
     },
     eventHooks: {},
     onTurnEnd: (entity, data, gameState) => {
+      const status = entity.statuses.get("Runic Atlantis");
+      if (!status) return;
+      entity.addBuff("str", 0.1, "Runic Atlantis", gameState);
+      entity.addBuff("int", 0.1, "Runic Atlantis", gameState);
       tryReduceStacks(entity, "Runic Atlantis", 1, "turn_decay", gameState);
-    },
+    }
   },
 
   "Dispel": {
@@ -547,8 +585,8 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Wrath");
       if (!status) return;
-      entity.addBuff("str", 0.3, "Wrath");
-      entity.addBuff("int", 0.3, "Wrath");
+      entity.addBuff("str", 0.3, "Wrath", gameState);
+      entity.addBuff("int", 0.3, "Wrath", gameState);
       tryReduceStacks(entity, "Wrath", 1, "turn_decay", gameState);
     }
   },
@@ -560,6 +598,7 @@ export const statusRegistry = {
       post_hit: (ctx, entity, gameState) => {
         if (ctx.target !== entity) return;
         if (!entity.hasStatus("Counter")) return;
+        if (entity.hasStatus("Stun") || entity.hasStatus("Freeze") || entity.hasStatus("Fear")) return;
         ctx.pendingActions.push({
           actor: entity,
           attack: entity.basicAttacks[0],
@@ -567,6 +606,31 @@ export const statusRegistry = {
         });
         ctx.log.push(`${entity.name} counters!`);
         tryReduceStacks(entity, "Counter", 1, "hit", gameState);
+      }
+    },
+    eventHooks: {}
+  },
+
+  "Chant": {
+    type: "positive",
+    decaysPerTurn: 0,
+    hitHooks: {
+      post_hit: (ctx, entity, gameState) => {
+        if (ctx.attacker !== entity) return;
+        if (!entity.hasStatus("Chant")) return;
+        const allies = gameState.getAllies?.(entity) ?? [];
+        for (const ally of allies) {
+          if (!ally.alive || ally === entity) continue;
+          const basic = ally.basicAttacks?.[0];
+          if (!basic) continue;
+          ctx.pendingActions.push({
+            actor:  ally,
+            attack: basic,
+            target: ctx.target,
+          });
+          ctx.log.push(`${ally.name} joins in! (Chant)`);
+        }
+        tryReduceStacks(entity, "Chant", 1, "condition", gameState);
       }
     },
     eventHooks: {}
@@ -583,7 +647,7 @@ export const statusRegistry = {
       post_hit: (ctx, entity, gameState) => {
         if (ctx.target !== entity) return;
         if (ctx.attack.types?.includes("Water")) {
-          tryReduceStacks(entity, "Burning", 2, "elemental", gameState);
+          tryReduceStacks(entity, "Burning", 1, "elemental", gameState);
         }
       }
     },
@@ -591,12 +655,17 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Burning");
       if (!status) return;
-      entity.takeDamage(10 * status.stacks, "status");
-      console.log(`  [STATUS] ${entity.name} takes ${10 * status.stacks} Fire damage from Burning`);
-      // Wet extinguishes Burning — 2 stacks per Wet stack
+      const lvlMul = 1+ (entity.level-1) * 0.1;
+      const burnDamage = 15 * lvlMul * status.stacks;
+      const actual = resolveStatusDamage(burnDamage, ["Fire"], [], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+      console.log(`  [STATUS] ${entity.name} takes ${taken} Fire damage from Burning`);
+      // Wet extinguishes Burning by 1 stack
       if (entity.hasStatus("Wet")) {
-        const wetStacks = entity.getStatus("Wet").stacks;
-        tryReduceStacks(entity, "Burning", 2 * wetStacks, "elemental", gameState);
+        tryReduceStacks(entity, "Burning", 1, "elemental", gameState);
       }
       tryReduceStacks(entity, "Burning", 1, "turn_decay", gameState);
     }
@@ -605,6 +674,9 @@ export const statusRegistry = {
   "Shocked": {
     type: "negative",
     decaysPerTurn: 0,
+    damageModifiers: {
+      types: { Earth: 1.5 }
+    },
     hitHooks: {
       post_hit: (ctx, entity, gameState) => {
         if (ctx.target !== entity) return;
@@ -617,9 +689,30 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Shocked");
       if (!status) return;
-      entity.takeDamage(10 * status.stacks, "status");
-      console.log(`  [STATUS] ${entity.name} takes ${10 * status.stacks} Electric damage from Shocked`);
-      tryReduceStacks(entity, "Shocked", 1, "turn_decay", gameState);
+      const lvlMul = 1+ (entity.level-1) * 0.1;
+      const shockDamage = 10 * lvlMul * status.stacks;
+      const actual = resolveStatusDamage(shockDamage, ["Electric"], [], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+      const allies = gameState.getAllies?.(entity) ?? [];
+      for (const ally of allies) {
+        if (ally.alive && ally !== entity) {
+          const lvlMul = 1 + (ally.level-1) * 0.1;
+          const chainDamage = 5 * lvlMul * status.stacks;
+          const a_actual = resolveStatusDamage(chainDamage, ["Electric"], [], ally, gameState);
+          const a_taken = ally.takeDamage(a_actual, "status");
+          gameState?.eventBus?.emit("on_damage_taken", {
+            target: ally, damage: a_taken, source: "status"
+          });
+          console.log(`  [STATUS] ${ally.name} takes ${a_taken} Electric Damage from chain lightning`);
+        }
+      }
+      console.log(`  [STATUS] ${entity.name} takes ${taken} Electric damage from Shocked`);
+      if (!entity.hasStatus("Wet")) {
+        tryReduceStacks(entity, "Shocked", 1, "turn_decay", gameState);
+      }
     }
   },
 
@@ -627,7 +720,7 @@ export const statusRegistry = {
     type: "negative",
     decaysPerTurn: 0,
     damageModifiers: {
-      types: { Fire: 2.0, Wind: 2.0, Electric: 0.5, Water: 0.5 }
+      types: { Fire: 2.0, Wind: 1.5, Electric: 0.5, Water: 0.5 }
     },
     hitHooks: {
       post_hit: (ctx, entity, gameState) => {
@@ -647,7 +740,7 @@ export const statusRegistry = {
     type: "negative",
     decaysPerTurn: 0,
     damageModifiers: {
-      types: { Electric: 2.0, Ice: 2.0, Fire: 0.5, Earth: 0.5 }
+      types: { Electric: 2.0, Ice: 1.5, Fire: 0.5, Earth: 0.5 }
     },
     hitHooks: {
       post_hit: (ctx, entity, gameState) => {
@@ -707,7 +800,7 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Chill");
       if (!status) return;
-      entity.addBuff("spd", -0.1 * status.stacks, "Chill");
+      entity.addBuff("spd", -0.1 * status.stacks, "Chill", gameState);
       tryReduceStacks(entity, "Chill", 1, "turn_decay", gameState);
     }
   },
@@ -716,20 +809,22 @@ export const statusRegistry = {
     type: "negative",
     decaysPerTurn: 0,
     damageModifiers: {
-      types: { Fire: 2.5 },
-      tags:  { Heavy: 2.5, Blunt: 2.5, Bomb: 2.5 }
+      types: { Fire: 2, Ice: 1.5 },
+      tags:  { Heavy: 2, Blunt: 2, Bomb: 2 }
     },
     hitHooks: {
       post_hit: (ctx, entity, gameState) => {
         if (ctx.target !== entity) return;
         if (!entity.hasStatus("Freeze")) return;
-        tryReduceStacks(entity, "Freeze", 1, "hit", gameState);
+        if (!ctx.attack.types?.includes("Ice")) {
+          tryReduceStacks(entity, "Freeze", 1, "hit", gameState);
+        }
       }
     },
-    eventHooks: {},
     onTurnEnd: (entity, data, gameState) => {
       tryReduceStacks(entity, "Freeze", 1, "turn_decay", gameState);
-    }
+    },
+    eventHooks: {},
     // Turn engine checks Freeze and skips turn (same as Stun)
   },
 
@@ -746,7 +841,7 @@ export const statusRegistry = {
     decaysPerTurn: 1,
     hitHooks: {},
     eventHooks: {}
-    // -25% CR% per stack — read by rollCrit
+    // takes 25 CRD more per stack and has -10% CR% resistance
   },
 
   "Poisoned": {
@@ -754,12 +849,39 @@ export const statusRegistry = {
     decaysPerTurn: 0,
     hitHooks: {},
     eventHooks: {},
+    //also reduces healing by 20%
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Poisoned");
       if (!status) return;
-      entity.takeDamage(10 * status.stacks, "status");
-      console.log(`  [STATUS] ${entity.name} takes ${10 * status.stacks} Bio damage from Poisoned`);
+      const lvlMul = 1 + (entity.level-1) * 0.1;
+      const poiDamage = 10 * lvlMul * status.stacks;
+      const actual = resolveStatusDamage(poiDamage, ["Bio"], ["Vile"], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+      console.log(`  [STATUS] ${entity.name} takes ${taken} Bio damage from Poisoned`);
       tryReduceStacks(entity, "Poisoned", 1, "turn_decay", gameState);
+    }
+  },
+
+  "Bleed": {
+    type: "negative",
+    decaysPerTurn: 0,
+    hitHooks: {},
+    eventHooks: {},
+    onTurnEnd: (entity, data, gameState) => {
+      const status = entity.statuses.get("Bleed");
+      if (!status) return;
+      const lvlMul = 1 + (entity.level-1) * 0.1;
+      const bldDamage = 15 * lvlMul * status.stacks;
+      const actual = resolveStatusDamage(bldDamage, [], [], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+      console.log(`  [STATUS] ${entity.name} takes ${taken} damage from Bleed`);
+      tryReduceStacks(entity, "Bleed", 1, "turn_decay", gameState);
     }
   },
 
@@ -771,7 +893,7 @@ export const statusRegistry = {
         if (ctx.target !== entity) return;
         if (!entity.hasStatus("Staggered")) return;
         ctx.isCrit = true;
-        ctx.log.push(`${entity.name} is Staggered — guaranteed crit!`);
+        ctx.log.push(`${entity.name} is Staggered -- guaranteed crit!`);
         tryReduceStacks(entity, "Staggered", 1, "hit", gameState);
       }
     },
@@ -781,6 +903,8 @@ export const statusRegistry = {
   "Confused": {
     type: "negative",
     decaysPerTurn: 0,
+    statModifiers: { int: -0.25, str: -0.25 },
+    outgoingDamageModifiers: { tags: { Melee: 0.25, Ranged: 0.25 } },
     hitHooks: {},
     eventHooks: {},
     onTurnEnd: (entity, data, gameState) => {
@@ -793,7 +917,6 @@ export const statusRegistry = {
       }
       tryReduceStacks(entity, "Confused", 1, "turn_decay", gameState);
     }
-    // Turn engine picks random action and target when Confused
   },
 
   "Silenced": {
@@ -812,8 +935,8 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Weak");
       if (!status) return;
-      entity.addBuff("str", -0.2, "Weak");
-      entity.addBuff("con", -0.2, "Weak");
+      entity.addBuff("str", -0.2, "Weak", gameState);
+      entity.addBuff("con", -0.2, "Weak", gameState);
       tryReduceStacks(entity, "Weak", 1, "turn_decay", gameState);
     }
   },
@@ -826,8 +949,8 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Unfocused");
       if (!status) return;
-      entity.addBuff("int", -0.2, "Unfocused");
-      entity.addBuff("res", -0.2, "Unfocused");
+      entity.addBuff("int", -0.2, "Unfocused", gameState);
+      entity.addBuff("res", -0.2, "Unfocused", gameState);
       tryReduceStacks(entity, "Unfocused", 1, "turn_decay", gameState);
     }
   },
@@ -835,7 +958,7 @@ export const statusRegistry = {
   "Grossed": {
     type: "negative",
     decaysPerTurn: 1,
-    damageModifiers: { types: { Vile: 1.5, Bio: 1.5 } },
+    damageModifiers: { types: { Vile: 1.75, Bio: 1.75 } },
     hitHooks: {},
     eventHooks: {}
     // Heal effectiveness reduction handled in Character.heal()
@@ -847,33 +970,35 @@ export const statusRegistry = {
     hitHooks: {},
     eventHooks: {}
     // Miss chance handled in TurnEngine before executeAttack
-    // All stacks removed when healed — handled in Character.heal()
+    // All stacks removed when healed -- handled in Character.heal()
   },
 
   "Airborne": {
     type: "negative",
     decaysPerTurn: 0,
     damageModifiers: {
-      types: { Wind: 2.0, Electric: 2.0 },
-      tags:  { Above: 2.0, Grounded: 0 }
+      types: { Wind: 2.0, Electric: 1.5},
+      tags:  { Above: 2.0, Grounded: 0.0 }
     },
     hitHooks: {
       post_hit: (ctx, entity, gameState) => {
         if (ctx.target !== entity) return;
         if (!entity.hasStatus("Airborne")) return;
-        if (ctx.attack.tags?.includes("Wind")) return; // Wind does NOT remove stacks
+        if (ctx.attack.types?.includes("Wind")) return; // Wind does NOT remove stacks
         if (ctx.attack.tags?.includes("Heavy") || ctx.attack.types?.includes("Earth")) {
-          entity.statuses.delete("Airborne");
-          unregisterHooks("Airborne", entity, gameState.systems);
-        } else {
           tryReduceStacks(entity, "Airborne", 1, "hit", gameState);
-        }
+        } 
       }
     },
     eventHooks: {},
+    onApplied: (entity, stacks, gameState) => {
+      const buried = entity.getStatus("Buried")?.stacks ?? 0;
+      if (!buried) return;
+      tryReduceStacks(entity, "Buried", buried, "airborne", gameState) 
+    },
     onTurnEnd: (entity, data, gameState) => {
       tryReduceStacks(entity, "Airborne", 1, "turn_decay", gameState);
-    }
+    },
   },
 
   "Rooted": {
@@ -898,7 +1023,7 @@ export const statusRegistry = {
     type: "negative",
     decaysPerTurn: 1,
     statModifiers: { spd: -0.2 }, // -20% SPD per stack
-    outgoingDamageModifiers: { tags: { Fast: 0.8, Melee: 0.8 } },
+    outgoingDamageModifiers: { tags: { Fast: 0.5, Melee: 0.75 } },
     hitHooks: {},
     eventHooks: {}
   },
@@ -908,11 +1033,18 @@ export const statusRegistry = {
     decaysPerTurn: 0,
     hitHooks: {},
     eventHooks: {},
+    blocksPositiveBuffs: ["res", "con"],
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Wither");
       if (!status) return;
-      entity.takeDamage(10 * status.stacks, "status");
-      console.log(`  [STATUS] ${entity.name} takes ${10 * status.stacks} Dark damage from Wither`);
+      const lvlMul = 1+ (entity.level-1) * 0.1;
+      const witherDamage = 10 * lvlMul * status.stacks;
+      const actual = resolveStatusDamage(witherDamage, ["Dark"], [], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+      console.log(`  [STATUS] ${entity.name} takes ${taken} Dark damage from Wither`);
       // Remove existing positive RES and CON buffs
       for (const stat of ["res", "con"]) {
         if (entity.buffs.has(stat)) {
@@ -921,7 +1053,7 @@ export const statusRegistry = {
       }
       tryReduceStacks(entity, "Wither", 1, "turn_decay", gameState);
     }
-    // Wither also PREVENTS new positive RES/CON buffs — handled in Character.addBuff
+    // Wither also PREVENTS new positive RES/CON buffs -- handled in Character.addBuff
   },
 
   "Glimmer": {
@@ -956,13 +1088,13 @@ export const statusRegistry = {
     damageModifiers: { types: { Dark: 1.5 } },
     hitHooks: {},
     eventHooks: {}
-    // Cannot use basic attacks — TurnEngine pickAction checks for Fear
+    // Cannot use basic attacks -- TurnEngine pickAction checks for Fear
   },
 
   "Cursed": {
     type: "negative",
     decaysPerTurn: 1,
-    damageModifiers: { types: { Holy: 1.5 } },
+    damageModifiers: { types: { Holy: 1.5, Dark: 1.25 } },
     hitHooks: {},
     eventHooks: {}
     // Cursed + Unlucky interaction handled in damage.js collectSources
@@ -977,10 +1109,11 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Nullified");
       if (!status) return;
-      // Reduce Max HP by 10% per stack
-      entity.maxHp = Math.max(1, Math.floor(entity.maxHp * (1 - 0.1 * status.stacks)));
-      entity.currentHp = Math.min(entity.currentHp, entity.maxHp);
-      console.log(`  [STATUS] ${entity.name}: Nullified reduces Max HP to ${entity.maxHp}`);
+      // Apply -10% HP as a non-decaying buff
+      entity.addBuff("hp", -0.1, "Nullified", gameState);
+      gameState?.eventBus?.emit("on_log", { 
+        message: `  [STATUS] ${entity.name}: Nullified reduces Max HP to ${entity.maxHp}` 
+      });
       tryReduceStacks(entity, "Nullified", 1, "turn_decay", gameState);
     }
   },
@@ -990,7 +1123,8 @@ export const statusRegistry = {
     decaysPerTurn: 1,
     flatDamageMultiplier: 1.25, // 25% more from all sources
     damageModifiers: {
-      tags: { Bomb: 1.5, Above: 1.5 } // additional 50% more Bomb and Above
+      types: { Bomb: 1.5 },
+      tags: { Above: 1.5 } // additional 50% more Bomb and Above
     },
     hitHooks: {},
     eventHooks: {},
@@ -1008,13 +1142,17 @@ export const statusRegistry = {
   "Buried": {
     type: "negative",
     decaysPerTurn: 0,
-    statModifiers: { spd: -0.1 }, // -10% SPD per stack
     damageModifiers: {
-      types: { Earth: 1.5 },
-      tags:  { Below: 1.5, Wind: 0.5 }
+      types: { Earth: 1.5, Wind: 0.5, Electric: 0.5 },
+      tags:  { Below: 1.5, Above: 0.5 }
     },
     hitHooks: {},
     eventHooks: {},
+    onApplied: (entity, stacks, gameState) => {
+      const airborne = entity.getStatus("Airborne")?.stacks ?? 0;
+      if (!airborne) return;
+      tryReduceStacks(entity, "Airborne", airborne, "buried", gameState) 
+    },
     onTurnEnd: (entity, data, gameState) => {
       tryReduceStacks(entity, "Buried", 1, "turn_decay", gameState);
     }
@@ -1035,8 +1173,12 @@ export const statusRegistry = {
           const allies = gameState.getAllies?.(entity) ?? [];
           for (const ally of allies) {
             if (ally !== entity && ally.alive) {
-              ally.takeDamage(spreadAmount, "status");
-              console.log(`  [RIPTIDE] ${ally.name} takes ${spreadAmount} Water damage from Riptide spread`);
+              const actual = resolveStatusDamage(spreadAmount, ["Water"], [], ally, gameState);
+              const taken = ally.takeDamage(actual, "status");
+              gameState?.eventBus?.emit("on_damage_taken", {
+                target: ally, damage: taken, source: "status"
+              });
+              console.log(`  [RIPTIDE] ${ally.name} takes ${taken} Water damage from Riptide spread`);
             }
           }
         }
@@ -1059,13 +1201,55 @@ export const statusRegistry = {
     }
   },
 
+
+"Overload": {
+    type: "negative",
+    decaysPerTurn: 0,
+    damageModifiers: { types: { Energy: 1.5 } },
+    hitHooks: {
+      post_hit: (ctx, entity, gameState) => {
+        if (ctx.target !== entity) return;
+        if (!entity.hasStatus("Overload")) return;
+        if (!ctx.isCrit) return;
+        const status = entity.statuses.get("Overload");
+        const allies = gameState.getAlliesAll?.(entity) ?? [];
+        for (const ally of allies) {
+          if (ally.alive) {
+            const lvlMul = 1 + (ally.level-1) * 0.1;
+            const overDamage = 60 * lvlMul * status.stacks;
+            const actual = resolveStatusDamage(overDamage, ["Energy"], [], ally, gameState);
+            const taken = ally.takeDamage(actual, "status");
+            gameState?.eventBus?.emit("on_damage_taken", {
+              target: ally, damage: taken, source: "status"
+            });
+            console.log(`  [Overload] ${ally.name} takes ${taken} Energy damage from Overload explosion`);
+          }
+        }
+        tryReduceStacks(entity, "Overload", status.stacks, gameState );
+      }
+    },
+    eventHooks: {},
+    onTurnEnd: (entity, data, gameState) => {
+      const status = entity.statuses.get("Overload");
+      if (!status) return;
+      const lvlMul = 1 + (entity.level-1) * 0.1;
+      const overDamage = 25 * lvlMul * status.stacks;
+      const actual = resolveStatusDamage(overDamage, ["Energy"], [], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+      console.log(`  [STATUS] ${entity.name} takes ${taken} Energy damage from Overload`);
+    }
+  },
+
   "Tired": {
     type: "negative",
     decaysPerTurn: 1,
     conduitImmune: true,
     hitHooks: {},
     eventHooks: {}
-    // Cooldown ticking is skipped when Tired — TurnEngine checks this
+    // Cooldown ticking is skipped when Tired -- TurnEngine checks this
   },
 
   "Diseased": {
@@ -1084,9 +1268,14 @@ export const statusRegistry = {
     onTurnEnd: (entity, data, gameState) => {
       const status = entity.statuses.get("Diseased");
       if (!status) return;
-      entity.takeDamage(15 * status.stacks, "status");
-      console.log(`  [STATUS] ${entity.name} takes ${15 * status.stacks} Bio damage from Diseased`);
-      // Spreading handled in TurnEngine end-of-turn (needs all entities)
+      const lvlMul = 1+ (entity.level-1) * 0.1;
+      const diseaseDamage = 15 * lvlMul * status.stacks;
+      const actual = resolveStatusDamage(diseaseDamage, ["Bio"], ["Vile"], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+      console.log(`  [STATUS] ${entity.name} takes ${taken} Bio damage from Diseased`);
       status.stacks += 1;
       console.log(`  [STATUS] ${entity.name}: Diseased grows to ${status.stacks} stacks`);
     }
@@ -1096,14 +1285,10 @@ export const statusRegistry = {
     type: "negative",
     decaysPerTurn: 0,
     conduitImmune: true,
+    flatDamageMultiplier: 2, // 100% more from all sources
     hitHooks: {},
     eventHooks: {},
     onTurnEnd: (entity, data, gameState) => {
-      if (entity.hasStatus("Unlucky")) {
-        entity.currentHp = 0;
-        entity.alive     = false;
-        console.log(`  [STATUS] ${entity.name} is instantly killed by Doomed + Unlucky!`);
-      }
       if (entity.hasStatus("Lucky") || entity.hasStatus("Blessed")) {
         entity.statuses.delete("Doomed");
         unregisterHooks("Doomed", entity, gameState?.systems);
@@ -1130,4 +1315,98 @@ export const statusRegistry = {
     hitHooks: {},
     eventHooks: {}
   },
+
+  "Suppressed": {
+    type: "negative",
+    decaysPerTurn: 1,
+    hitHooks: {},
+    eventHooks: {}
+    // Effect is enforced at hook registration level in Registry.js
+  },
+
+  "Fated": {
+    type: "negative",
+    decaysPerTurn: 0,
+    hitHooks: {
+      post_hit: (ctx, entity, gameState) => {
+        if (ctx.target !== entity) return;
+        if (!entity.hasStatus("Fated")) return;
+        const stacks = entity.getStatus("Fated").stacks;
+        const bonus  = Math.floor(ctx.damage * stacks * 0.1);
+        if (bonus <= 0) return;
+        entity._fatedDamage = (entity._fatedDamage ?? 0) + bonus;
+        gameState?.eventBus?.emit("on_log", {
+          message: `  [FATED] ${entity.name} accumulates +${bonus} Fated damage (${stacks} stacks)`
+        });
+      }   
+    },
+    eventHooks: {},
+    onApplied: (entity, stacks, gameState) => {
+      const current = entity.statuses.get("Fated");
+      if (!current || current.stacks < 5) return;
+
+      const damage = Math.floor(entity._fatedDamage ?? 0);
+      const restore = entity._fatedRestoreHalf ? Math.floor(damage / 2) : 0;
+      entity._fatedDamage = 0;
+      entity._fatedRestoreHalf = false;
+
+      const actual = resolveStatusDamage(damage, ["Bomb"], [], entity, gameState);
+      const taken = entity.takeDamage(actual, "status");
+      gameState?.eventBus?.emit("on_log", {
+        message: `  [FATED] ${entity.name} suffers ${taken} Fated damage!`
+      });
+      gameState?.eventBus?.emit("on_damage_taken", {
+        target: entity, damage: taken, source: "status"
+      });
+
+      tryReduceStacks(entity, "Fated", current.stacks, "condition", gameState);
+
+      // Restore half after detonation if flagged
+      if (restore > 0) {
+        entity._fatedDamage = restore;
+        gameState?.eventBus?.emit("on_log", {
+          message: `  [FATED] ${entity.name} retains ${restore} Fated damage.`
+        });
+      }
+    },
+
+    onTurnEnd: (entity, data, gameState) => {
+      if (!entity.hasStatus("Fated")) return;
+      const current = entity.statuses.get("Fated");
+      current.stacks += 1;
+      gameState?.eventBus?.emit("on_log", {
+        message: `  [FATED] ${entity.name}: Fated grows to ${current.stacks} stacks`
+      });
+      // Check for detonation after growing
+      if (current.stacks >= 5) {
+        // Reuse onApplied logic by calling applyStatus with 0 new stacks
+        // just to trigger the threshold check
+        const damage = Math.floor(entity._fatedDamage ?? 0);
+        const restore = entity._fatedRestoreHalf ? Math.floor(damage / 2) : 0;
+        entity._fatedDamage = 0;
+        entity._fatedRestoreHalf = false;
+
+        const actual = resolveStatusDamage(damage, ["Bomb"], [], entity, gameState);
+        const taken = entity.takeDamage(actual, "status");
+        gameState?.eventBus?.emit("on_log", {
+          message: `  [FATED] ${entity.name} suffers ${taken} Fated damage!`
+        });
+        gameState?.eventBus?.emit("on_damage_taken", {
+          target: entity, damage: taken, source: "status"
+        });
+
+        tryReduceStacks(entity, "Fated", current.stacks, "condition", gameState);
+
+        if (restore > 0) {
+          entity._fatedDamage = restore;
+          gameState?.eventBus?.emit("on_log", {
+            message: `  [FATED] ${entity.name} retains ${restore} Fated damage.`
+          });
+        }
+      }
+    },
+  },
+
+
+
 };

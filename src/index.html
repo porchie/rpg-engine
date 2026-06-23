@@ -4,264 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RPG Engine</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap');
-
-  :root {
-    --bg:      #0a0c10;
-    --surface: #111318;
-    --border:  #1e2330;
-    --accent:  #c8a45e;
-    --accent2: #6b8cba;
-    --danger:  #c05050;
-    --good:    #5a9e6f;
-    --text:    #d4cfc4;
-    --muted:   #6b6860;
-    --shield:  #6b8cba;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: var(--bg); color: var(--text);
-    font-family: 'Crimson Text', serif; font-size: 16px;
-    height: 100vh; overflow: hidden;
-    display: flex; flex-direction: column;
-  }
-
-  /* ── HEADER ── */
-  header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 10px 20px; border-bottom: 1px solid var(--border);
-    background: var(--surface); flex-shrink: 0;
-  }
-  header h1 { font-family:'Cinzel',serif; font-size:18px; letter-spacing:3px; color:var(--accent); }
-  .header-right { display:flex; gap:10px; align-items:center; }
-  .toggle-group {
-    display:flex; align-items:center; gap:6px; cursor:pointer;
-    padding:4px 10px; border:1px solid var(--border); border-radius:3px;
-    font-size:13px; transition:border-color 0.2s;
-  }
-  .toggle-group:hover { border-color:var(--accent); }
-  .toggle-group.active { border-color:var(--accent); color:var(--accent); }
-  .toggle-dot { width:8px; height:8px; border-radius:50%; background:var(--muted); transition:background 0.2s; }
-  .toggle-group.active .toggle-dot { background:var(--accent); }
-  #turn-badge { font-family:'Cinzel',serif; font-size:13px; color:var(--muted); padding:4px 12px; border:1px solid var(--border); border-radius:3px; }
-
-  /* ── MAIN AREA ── */
-  .main { display:grid; grid-template-columns:1fr 320px; flex:1; overflow:hidden; }
-
-  /* ── LEFT SIDE ── */
-  .left { display:flex; flex-direction:column; overflow:hidden; }
-
-  /* ── SCREENS ── */
-  #screen-setup, #screen-battle { flex:1; overflow:hidden; display:none; flex-direction:column; }
-  #screen-setup.active, #screen-battle.active { display:flex; }
-
-  /* ── SETUP SCREEN ── */
-  .setup-inner {
-    flex:1; overflow-y:auto; padding:20px;
-    display:grid; grid-template-columns:1fr 1fr; gap:20px;
-  }
-  .team-setup { display:flex; flex-direction:column; gap:10px; }
-  .team-setup h2 { font-family:'Cinzel',serif; font-size:13px; letter-spacing:3px; color:var(--accent); margin-bottom:4px; }
-  .slot-row { display:flex; gap:8px; align-items:center; }
-  .slot-label { font-size:12px; color:var(--muted); width:40px; flex-shrink:0; }
-  .char-select {
-    flex:1; background:var(--surface); border:1px solid var(--border); border-radius:3px;
-    color:var(--text); font-family:'Crimson Text',serif; font-size:14px; padding:5px 8px;
-    cursor:pointer; transition:border-color 0.2s;
-  }
-  .char-select:hover { border-color:var(--accent); }
-  .char-select:focus { outline:none; border-color:var(--accent); }
-  .row-select {
-    width:65px; background:var(--surface); border:1px solid var(--border); border-radius:3px;
-    color:var(--text); font-family:'Crimson Text',serif; font-size:13px; padding:5px 6px; cursor:pointer;
-  }
-  .row-select:focus { outline:none; border-color:var(--accent2); }
-  .setup-footer {
-    padding:12px 20px; border-top:1px solid var(--border); background:var(--surface);
-    display:flex; justify-content:center; gap:12px; flex-shrink:0;
-  }
-  .btn-primary {
-    font-family:'Cinzel',serif; font-size:12px; letter-spacing:1px; padding:8px 24px;
-    border:1px solid var(--accent); border-radius:3px; background:rgba(200,164,94,0.1);
-    color:var(--accent); cursor:pointer; transition:all 0.15s;
-  }
-  .btn-primary:hover { background:rgba(200,164,94,0.2); }
-  .btn-secondary {
-    font-family:'Cinzel',serif; font-size:12px; letter-spacing:1px; padding:8px 24px;
-    border:1px solid var(--border); border-radius:3px; background:transparent;
-    color:var(--muted); cursor:pointer; transition:all 0.15s;
-  }
-  .btn-secondary:hover { border-color:var(--muted); color:var(--text); }
-
-  /* ── BATTLE SCREEN ── */
-  .battlefield {
-    flex:1; display:flex; flex-direction:column; justify-content:space-between;
-    padding:14px; gap:10px; overflow:hidden;
-  }
-  .team-section { display:flex; flex-direction:column; gap:6px; }
-  .team-label { font-family:'Cinzel',serif; font-size:10px; letter-spacing:3px; color:var(--muted); }
-  .team-row { display:flex; gap:8px; flex-wrap:wrap; }
-
-  /* ── TURN ORDER ── */
-  #turn-order-strip {
-    display:flex; gap:6px; align-items:center; padding:7px 14px;
-    background:var(--surface); border-top:1px solid var(--border); border-bottom:1px solid var(--border);
-    overflow-x:auto; flex-shrink:0;
-  }
-  .strip-label { font-family:'Cinzel',serif; font-size:10px; color:var(--muted); letter-spacing:2px; white-space:nowrap; margin-right:4px; }
-  .turn-pip { font-size:10px; padding:3px 8px; border-radius:2px; white-space:nowrap; border:1px solid var(--border); }
-  .turn-pip.player { background:rgba(107,140,186,0.1); color:var(--accent2); }
-  .turn-pip.enemy  { background:rgba(192,80,80,0.1); color:var(--danger); }
-  .turn-pip.current { border-color:var(--accent); color:var(--accent); }
-
-  /* ── CHAR CARDS ── */
-  .char-card {
-    background:var(--surface); border:1px solid var(--border); border-radius:4px;
-    padding:9px 11px; min-width:130px; flex:1; max-width:190px;
-    cursor:default; transition:border-color 0.15s, transform 0.1s;
-    position:relative;
-  }
-  .char-card.player-card { border-top:2px solid var(--accent2); }
-  .char-card.enemy-card  { border-top:2px solid var(--danger); }
-  .char-card.dead        { opacity:0.3; filter:grayscale(1); }
-  .char-card.active      { border-color:var(--accent); box-shadow:0 0 12px rgba(200,164,94,0.15); }
-  .char-card.targetable  { cursor:pointer; border-color:var(--danger); box-shadow:0 0 8px rgba(192,80,80,0.2); }
-  .char-card.targetable:hover { border-color:#e06060; transform:translateY(-2px); }
-  .char-card.ally-targetable  { cursor:pointer; border-color:var(--good); box-shadow:0 0 8px rgba(90,158,111,0.2); }
-  .char-card.ally-targetable:hover { border-color:#6ec48a; transform:translateY(-2px); }
-  .char-name { font-family:'Cinzel',serif; font-size:11px; font-weight:600; color:var(--accent); margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .char-hp-text { font-size:11px; color:var(--text); margin-bottom:3px; }
-  .hp-bar-wrap { height:4px; background:#1a1e28; border-radius:2px; overflow:hidden; margin-bottom:3px; }
-  .hp-bar-fill { height:100%; background:var(--good); border-radius:2px; transition:width 0.3s ease; }
-  .hp-bar-fill.low { background:var(--danger); }
-  .shield-bar-wrap { height:3px; background:#1a1e28; border-radius:2px; overflow:hidden; margin-bottom:3px; }
-  .shield-bar-fill { height:100%; background:var(--shield); border-radius:2px; transition:width 0.3s ease; }
-  .char-statuses { display:flex; flex-wrap:wrap; gap:2px; margin-top:4px; min-height:16px; }
-  .status-pip { font-size:9px; padding:1px 4px; border-radius:2px; font-family:'Cinzel',serif; white-space:nowrap; }
-  .status-pip.positive { background:rgba(90,158,111,0.2); color:var(--good); border:1px solid rgba(90,158,111,0.3); }
-  .status-pip.negative { background:rgba(192,80,80,0.2); color:var(--danger); border:1px solid rgba(192,80,80,0.3); }
-
-  /* ── CONTROLS ── */
-  #controls {
-    background:var(--surface); border-top:1px solid var(--border);
-    padding:10px 14px; flex-shrink:0; min-height:76px; max-height:150px;
-    display:flex; gap:10px; align-items:flex-start; overflow:hidden;
-    transition:border-top-color 0.2s;
-  }
-  #controls.waiting { border-top-color:var(--accent); box-shadow:0 -4px 20px rgba(200,164,94,0.07); }
-  #action-prompt { font-family:'Cinzel',serif; font-size:10px; letter-spacing:2px; color:var(--accent); white-space:nowrap; padding-top:4px; min-width:70px; }
-  #action-buttons { display:flex; flex-wrap:wrap; gap:5px; flex:1; overflow-y:auto; max-height:130px; }
-  .action-btn {
-    font-family:'Cinzel',serif; font-size:11px; letter-spacing:0.5px; padding:5px 11px;
-    border:1px solid var(--border); border-radius:3px; background:transparent; color:var(--text);
-    cursor:pointer; transition:all 0.15s; white-space:nowrap;
-  }
-  .action-btn:hover { border-color:var(--accent); color:var(--accent); }
-  .action-btn.selected { border-color:var(--accent); background:rgba(200,164,94,0.1); color:var(--accent); }
-  .action-btn.skill    { border-color:var(--accent2); color:var(--accent2); }
-  .action-btn.skill:hover { background:rgba(107,140,186,0.08); }
-  .action-btn.special  { border-color:var(--accent); color:var(--accent); }
-  .action-btn.utility  { border-color:var(--good); color:var(--good); }
-  .action-btn.utility:hover { background:rgba(90,158,111,0.08); }
-  #sim-btn {
-    font-family:'Cinzel',serif; font-size:11px; padding:5px 14px;
-    border:1px solid var(--border); border-radius:3px; background:transparent;
-    color:var(--muted); cursor:pointer; transition:all 0.15s; white-space:nowrap; align-self:flex-start;
-  }
-  #sim-btn:hover { border-color:var(--muted); color:var(--text); }
-  #battle-status {
-    color:var(--muted); font-size:13px; font-style:italic; align-self:center; padding:4px 0;
-  }
-
-  /* ── LOG ── */
-  #log-panel { background:var(--surface); border-left:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
-  #log-header { padding:10px 14px; font-family:'Cinzel',serif; font-size:11px; letter-spacing:2px; color:var(--muted); border-bottom:1px solid var(--border); flex-shrink:0; display:flex; justify-content:space-between; align-items:center; }
-  #clear-log { font-family:'Cinzel',serif; font-size:10px; color:var(--muted); cursor:pointer; padding:2px 6px; border:1px solid var(--border); border-radius:2px; background:transparent; }
-  #clear-log:hover { color:var(--text); border-color:var(--muted); }
-  #log-body { flex:1; overflow-y:auto; padding:8px 10px; font-size:13px; line-height:1.65; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
-  .log-line { padding:1px 0; }
-  .log-line.turn-header { color:var(--accent); font-family:'Cinzel',serif; font-size:11px; letter-spacing:2px; margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
-  .log-line.hit    { color:var(--text); }
-  .log-line.crit   { color:var(--accent); }
-  .log-line.status { color:#8888aa; font-size:12px; }
-  .log-line.ko     { color:var(--danger); font-weight:600; }
-  .log-line.heal   { color:var(--good); }
-  .log-line.field  { color:#9b8ec4; }
-  .log-line.trigger{ color:var(--accent2); font-style:italic; }
-  .log-line.summon { color:#c4a060; }
-  .log-line.system { color:var(--muted); font-size:12px; }
-  .log-line.win    { color:var(--accent); font-family:'Cinzel',serif; font-size:13px; letter-spacing:2px; margin-top:8px; }
-
-  ::-webkit-scrollbar { width:4px; height:4px; }
-  ::-webkit-scrollbar-track { background:transparent; }
-  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
-
-
-  /* ── HOVER PANEL ── */
-  #hover-panel {
-    position: fixed;
-    background: var(--surface);
-    border: 1px solid var(--accent);
-    border-radius: 4px;
-    padding: 10px 14px;
-    font-size: 12px;
-    pointer-events: none;
-    z-index: 100;
-    min-width: 200px;
-    max-width: 260px;
-    display: none;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-  }
-  #hover-panel .hp-name { font-family:'Cinzel',serif; font-size:12px; color:var(--accent); margin-bottom:6px; }
-  #hover-panel .hp-section { font-family:'Cinzel',serif; font-size:9px; letter-spacing:2px; color:var(--muted); margin:6px 0 3px; }
-  #hover-panel .hp-stat-row { display:flex; justify-content:space-between; color:var(--text); margin:1px 0; }
-  #hover-panel .hp-stat-val.buffed  { color:var(--good); }
-  #hover-panel .hp-stat-val.debuffed { color:var(--danger); }
-  #hover-panel .hp-buff  { color:var(--good); font-size:11px; }
-  #hover-panel .hp-debuff { color:var(--danger); font-size:11px; }
-  #hover-panel .hp-status-positive { color:var(--good); }
-  #hover-panel .hp-status-negative { color:var(--danger); }
-
-  /* ── FIELD EFFECTS BAR ── */
-  #field-effects-bar {
-    display:flex; gap:8px; align-items:center; padding:5px 14px;
-    background:var(--surface); border-bottom:1px solid var(--border);
-    font-size:12px; min-height:28px; flex-shrink:0;
-  }
-  #field-effects-bar .fe-label { font-family:'Cinzel',serif; font-size:9px; letter-spacing:2px; color:var(--muted); }
-  #field-effects-bar .fe-chip {
-    padding:2px 8px; border-radius:2px; font-family:'Cinzel',serif; font-size:10px;
-    background:rgba(155,142,196,0.15); color:#9b8ec4; border:1px solid rgba(155,142,196,0.3);
-  }
-
-
-  /* ── MOVE TOOLTIP ── */
-  #move-tooltip {
-    position: fixed;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    padding: 10px 14px;
-    font-size: 12px;
-    pointer-events: none;
-    z-index: 200;
-    min-width: 220px;
-    max-width: 280px;
-    display: none;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
-  }
-  #move-tooltip .mt-name    { font-family:'Cinzel',serif; font-size:13px; color:var(--accent); margin-bottom:6px; }
-  #move-tooltip .mt-desc    { color:var(--text); line-height:1.5; margin-bottom:6px; font-style:italic; }
-  #move-tooltip .mt-row     { display:flex; justify-content:space-between; margin:2px 0; }
-  #move-tooltip .mt-label   { color:var(--muted); }
-  #move-tooltip .mt-val     { color:var(--text); }
-  #move-tooltip .mt-cd      { color:var(--danger); font-family:'Cinzel',serif; font-size:11px; margin-top:6px; }
-  #move-tooltip .mt-types   { display:flex; flex-wrap:wrap; gap:3px; margin-top:5px; }
-  #move-tooltip .mt-tag     { font-size:10px; padding:1px 5px; border-radius:2px; background:rgba(107,140,186,0.15); color:var(--accent2); border:1px solid rgba(107,140,186,0.2); }
-  #move-tooltip .mt-type    { font-size:10px; padding:1px 5px; border-radius:2px; background:rgba(200,164,94,0.1); color:var(--accent); border:1px solid rgba(200,164,94,0.2); }
-  #move-tooltip .mt-oncd    { color:var(--muted); font-style:italic; font-size:11px; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="move-tooltip"></div>
@@ -313,7 +56,8 @@
       <div class="battlefield">
         <div class="team-section">
           <div class="team-label">ENEMY TEAM</div>
-          <div class="team-row" id="enemy-row"></div>
+          <div class="team-row" id="enemy-back-row"></div>
+          <div class="team-row" id="enemy-front-row"></div>
         </div>
         <div id="turn-order-strip">
           <span class="strip-label">ORDER</span>
@@ -321,7 +65,8 @@
         </div>
         <div class="team-section">
           <div class="team-label">PLAYER TEAM</div>
-          <div class="team-row" id="player-row"></div>
+          <div class="team-row" id="player-front-row"></div>
+          <div class="team-row" id="player-back-row"></div>
         </div>
       </div>
 
@@ -360,23 +105,30 @@ const enemyAI  = { on: false };
 
 // Default rosters
 const DEFAULT_PLAYER = [
-  { id: 'monk',      row: 'front' },
+  { id: 'beefcake',      row: 'front' },
   { id: 'rogue',     row: 'back'  },
   { id: 'wizard',    row: 'back'  },
   { id: 'swordsman', row: 'back'  },
 ];
 const DEFAULT_ENEMY = [
-  { id: 'voidpest',   row: 'front' },
-  { id: 'voidreaver', row: 'back'  },
-  { id: 'voidcreep',  row: 'back'  },
-  { id: 'voidseeker', row: 'back'  },
+  { id: 'dummy',   row: 'front' },
+  { id: 'dummy', row: 'back'  },
+  { id: 'dummy',  row: 'back'  },
+  { id: 'wizard', row: 'back'  },
 ];
 
 // ── DOM refs ───────────────────────────────────────────────────
+const $playerFrontRow = document.getElementById('player-front-row');
+const $playerBackRow  = document.getElementById('player-back-row');
+const $enemyFrontRow  = document.getElementById('enemy-front-row');
+const $enemyBackRow   = document.getElementById('enemy-back-row');
+
+const $playerRow = { front: $playerFrontRow, back: $playerBackRow };
+const $enemyRow  = { front: $enemyFrontRow,  back: $enemyBackRow  };
+
 const $playerSlots  = document.getElementById('player-slots');
 const $enemySlots   = document.getElementById('enemy-slots');
-const $playerRow    = document.getElementById('player-row');
-const $enemyRow     = document.getElementById('enemy-row');
+
 const $logBody      = document.getElementById('log-body');
 const $turnBadge    = document.getElementById('turn-badge');
 const $turnPips     = document.getElementById('turn-order-pips');
@@ -409,6 +161,9 @@ function buildSetupSlots(container, defaults, side) {
 }
 
 function addSlot(container, def, side, num) {
+  const wrapper = document.createElement('div');
+  wrapper.style.marginBottom = '8px';
+  
   const row = document.createElement('div');
   row.className = 'slot-row';
   row.style.marginBottom = '8px';
@@ -433,10 +188,55 @@ function addSlot(container, def, side, num) {
   removeBtn.className = 'btn-secondary';
   removeBtn.style.cssText = 'padding:4px 8px;font-size:11px;';
   removeBtn.textContent = '✕';
-  removeBtn.addEventListener('click', () => row.remove());
+  removeBtn.addEventListener('click', () => wrapper.remove());
 
-  row.append(label, sel, rowSel, removeBtn);
-  container.appendChild(row);
+  const editBtn = document.createElement('button');
+  editBtn.className = 'btn-edit';
+  editBtn.textContent = 'STATS';
+
+  const levelInput = document.createElement('input');
+  levelInput.className = 'level-input';
+  levelInput.type      = 'number';
+  levelInput.min       = '1';
+  levelInput.max       = '50';
+  levelInput.value     = def?.level ?? '1';
+  levelInput.style.cssText = `
+    width:48px; background:var(--surface); border:1px solid var(--border);
+    border-radius:3px; color:var(--text); font-family:'Crimson Text',serif;
+    font-size:13px; padding:5px 6px; text-align:center;
+  `;
+  levelInput.title = 'Level';
+
+  row.append(label, sel, rowSel, levelInput, editBtn, removeBtn);
+
+  const statEditor = document.createElement('div');
+  statEditor.className = 'stat-editor';
+
+  const statFields = ['hp', 'spd', 'str', 'int', 'con', 'res', 'cr%', 'crd'];
+  const statPlaceholders = { hp: 'HP', spd: 'SPD', str: 'STR', int: 'INT', con: 'CON', res: 'RES', 'cr%': 'CR%', crd: 'CRD' };
+
+  for (const stat of statFields) {
+    const field = document.createElement('div');
+    field.className = 'stat-field';
+    field.innerHTML = `<label>${statPlaceholders[stat]}</label>`;
+    const input = document.createElement('input');
+    input.type = 'number'; input.min = '0';
+    input.dataset.stat = stat;
+    input.placeholder = '—';
+    input.addEventListener('input', () => {
+      input.classList.toggle('modified', input.value !== '');
+    });
+    field.appendChild(input);
+    statEditor.appendChild(field);
+  }
+
+  editBtn.addEventListener('click', () => {
+    statEditor.classList.toggle('open');
+    editBtn.classList.toggle('active', statEditor.classList.contains('open'));
+  });
+
+  wrapper.append(row, statEditor);
+  container.appendChild(wrapper);
 }
 
 document.getElementById('btn-add-player').addEventListener('click', () => {
@@ -450,10 +250,21 @@ document.getElementById('btn-add-enemy').addEventListener('click', () => {
 
 function readSlots(container) {
   return [...container.querySelectorAll('.slot-row')]
-    .map(row => ({
-      id:  row.querySelector('.char-select').value,
-      row: row.querySelector('.row-select').value,
-    }))
+    .map(row => {
+      const wrapper = row.parentElement;
+      const statOverrides = {};
+      for (const input of wrapper.querySelectorAll('.stat-field input')) {
+        if (input.value !== '') {
+          statOverrides[input.dataset.stat] = parseFloat(input.value);
+        }
+      }
+      return {
+        id:    row.querySelector('.char-select').value,
+        row:   row.querySelector('.row-select').value,
+        level: parseInt(row.querySelector('.level-input')?.value) || 1,
+        statOverrides,
+      };
+    })
     .filter(s => s.id !== '');
 }
 
@@ -468,6 +279,39 @@ document.getElementById('toggle-enemy').addEventListener('click', function() {
   this.classList.toggle('active', enemyAI.on);
   if (engine) engine.enemyAI = enemyAI.on;
 });
+
+
+
+// ── Floating numbers ──────────────────────────────────────────
+function spawnFloat(uid, text, type) {
+  const card = document.querySelector(`[data-uid="${uid}"]`);
+  if (!card) return;
+
+  const rect = card.getBoundingClientRect();
+  const el   = document.createElement('div');
+  el.className   = `float-number ${type}`;
+  el.textContent = text;
+
+  // Slight random horizontal offset so multiple hits don't stack exactly
+  const offsetX = (Math.random() - 0.5) * 30;
+  el.style.left = (rect.left + rect.width / 2 + offsetX) + 'px';
+  el.style.top  = (rect.top + 10) + 'px';
+
+  document.body.appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
+}
+
+function flashCard(uid, type) {
+  const card = document.querySelector(`[data-uid="${uid}"]`);
+  if (!card) return;
+  card.classList.remove('hit-flash', 'heal-flash');
+  // Force reflow so re-adding the class restarts animation
+  void card.offsetWidth;
+  card.classList.add(type === 'heal' ? 'heal-flash' : 'hit-flash');
+  card.addEventListener('animationend', () => {
+    card.classList.remove('hit-flash', 'heal-flash');
+  }, { once: true });
+}
 
 // ── Start battle ──────────────────────────────────────────────
 document.getElementById('btn-start').addEventListener('click', startBattle);
@@ -486,11 +330,56 @@ async function startBattle() {
   // Load characters with their chosen rows
   const [playerTeam, enemyTeam] = await Promise.all([
     loadTeam(playerDefs.map(d => d.id)).then(team => {
-      team.forEach((c, i) => c.row = playerDefs[i].row);
+      team.forEach((c, i) => {
+        const def = playerDefs[i];
+        c.row   = def.row;
+        c.level = def.level;
+
+        // Apply stat overrides before level scaling
+        const ov = def.statOverrides ?? {};
+        if (ov.hp)  c.baseStats.hp  = ov.hp;
+        if (ov.spd) c.baseStats.spd = ov.spd;
+        if (ov.str) c.baseStats.str = ov.str;
+        if (ov.int) c.baseStats.int = ov.int;
+        if (ov.con) c.baseStats.con = ov.con;
+        if (ov.res) c.baseStats.res = ov.res;
+        if (ov['cr%']  !== undefined) c.crit.rate   = ov['cr%'];
+        if (ov['crd']  !== undefined) c.crit.damage = ov['crd'];
+
+        // Level scaling after overrides
+        for (const k in c.baseStats) {
+          c.leveledStats[k] = Math.ceil(c.baseStats[k] * (1 + (c.level - 1) * 0.1));
+        }
+        c.maxHp     = Math.floor(c.getStat("hp"));
+        c.currentHp = c.maxHp;
+      });
       return team;
     }),
+  
     loadTeam(enemyDefs.map(d => d.id)).then(team => {
-      team.forEach((c, i) => c.row = enemyDefs[i].row);
+      team.forEach((c, i) => {
+        const def = enemyDefs[i];
+        c.row   = def.row;
+        c.level = def.level;
+
+        // Apply stat overrides before level scaling
+        const ov = def.statOverrides ?? {};
+        if (ov.hp)  c.baseStats.hp  = ov.hp;
+        if (ov.spd) c.baseStats.spd = ov.spd;
+        if (ov.str) c.baseStats.str = ov.str;
+        if (ov.int) c.baseStats.int = ov.int;
+        if (ov.con) c.baseStats.con = ov.con;
+        if (ov.res) c.baseStats.res = ov.res;
+        if (ov['cr%']  !== undefined) c.crit.rate   = ov['cr%'];
+        if (ov['crd']  !== undefined) c.crit.damage = ov['crd'];
+
+        // Level scaling after overrides
+        for (const k in c.baseStats) {
+          c.leveledStats[k] = Math.ceil(c.baseStats[k] * (1 + (c.level - 1) * 0.1));
+        }
+        c.maxHp     = Math.floor(c.getStat("hp"));
+        c.currentHp = c.maxHp;
+      });
       return team;
     }),
   ]);
@@ -511,7 +400,6 @@ async function startBattle() {
   engine.eventBus.on('on_end_of_turn',      'ui', evntsRndr);
   engine.eventBus.on('on_battle_end',       'ui', handleBattleEnd);
   engine.eventBus.on('on_damage_dealt',     'ui', evntsRndr);
-  engine.eventBus.on('on_damage_taken',     'ui', evntsRndr);
   engine.eventBus.on('on_entity_ko',        'ui', evntsRndr);
   engine.eventBus.on('on_status_applied',   'ui', evntsRndr);
   engine.eventBus.on('on_summon',           'ui', evntsRndr);
@@ -519,8 +407,37 @@ async function startBattle() {
   engine.eventBus.on('on_heal',             'ui', evntsRndr);
   engine.eventBus.on('on_shield_applied',   'ui', evntsRndr);
   engine.eventBus.on('on_end_of_turn',      'ui', evntsRndr);
-  engine.eventBus.on('on_action',           'ui', evntsRndr);
+  engine.eventBus.on('on_action_taken',     'ui', evntsRndr);
   engine.eventBus.on('on_ko',               'ui', evntsRndr);
+
+  engine.eventBus.on('on_damage_taken', 'ui', ({ target, damage, isCrit, source }) => {
+    if (!target?._uid || !damage) return;
+    evntsRndr();
+    const type = isCrit ? 'crit' : source === 'status' ? 'status-dmg' : 'damage';
+    spawnFloat(target._uid, `-${damage}`, type);
+    if (source !== 'status') flashCard(target._uid, 'hit');
+  });
+
+  engine.eventBus.on('on_damage_dealt', 'ui', ({ target, damage, isCrit }) => {
+    evntsRndr(); 
+  });
+
+  engine.eventBus.on('on_heal', 'ui', ({ target, amount }) => {
+    if (!target._uid || amount <= 0) return;
+    spawnFloat(target._uid, `+${amount}`, 'heal');
+    flashCard(target._uid, 'heal');
+  });
+
+  engine.eventBus.on('on_shield_applied', 'ui', ({ target, amount }) => {
+    if (!target?._uid || !amount) return;
+    spawnFloat(target._uid, `🛡${Math.round(amount)}`, 'shield');
+  });
+
+  // In startBattle, after gameState is created:
+  gameState.animDelay    = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  gameState.hitDelay     = 100;  // ms between normal hits
+  gameState.critDelay    = 250;  // ms after a crit
+
 
   // Switch screens
   $screenSetup.classList.remove('active');
@@ -535,13 +452,15 @@ async function startBattle() {
 }
 
 // ── Rendering ─────────────────────────────────────────────────
-function renderTeam(team, side, container) {
-  container.innerHTML = '';
+function renderTeam(team, side, rows) {
+  rows.front.innerHTML = '';
+  rows.back.innerHTML  = '';
   for (const entity of team) {
+    if (!entity.alive && entity._isSummon) continue;
+    const container = entity.row === 'front' ? rows.front : rows.back;
     container.appendChild(makeCard(entity, side));
   }
 }
-
 function renderAllCards() {
   if (!engine) return;
   renderTeam(engine.teams.player, 'player', $playerRow);
@@ -549,11 +468,17 @@ function renderAllCards() {
   if (selectedAction && awaitingEntity) attachTargetListeners();
 }
 
+function getRowCards(side) {
+  return side === 'player'
+    ? [...$playerFrontRow.querySelectorAll('.char-card'), ...$playerBackRow.querySelectorAll('.char-card')]
+    : [...$enemyFrontRow.querySelectorAll('.char-card'),  ...$enemyBackRow.querySelectorAll('.char-card')];
+}
+
 function makeCard(entity, side) {
   const card = document.createElement('div');
   card.className = `char-card ${side}-card${entity.alive ? '' : ' dead'}`;
   card.dataset.name = entity.name;
-
+  card.dataset.uid  = entity._uid;
   const pct       = Math.max(0, entity.currentHp / entity.maxHp);
   const shieldPct = entity.shield > 0 ? Math.min(1, entity.shield / entity.maxHp) : 0;
   const isLow     = pct < 0.35;
@@ -608,7 +533,7 @@ function renderFieldEffects() {
 
 function highlightActive(entity) {
   for (const c of document.querySelectorAll('.char-card')) {
-    c.classList.toggle('active', c.dataset.name === entity.name);
+    c.classList.toggle('active', c.dataset.uid === entity._uid);
   }
 }
 
@@ -668,7 +593,8 @@ function handleAwaitingInput({ entity, availableActions }) {
 
   // Basic attacks — blocked by Fear
   for (const a of entity.basicAttacks) {
-    addBtn(a, 'basic', false, isFeared ? 'Fear' : null);
+    const onCd = (a.currentCd ?? 0) > 0;
+    addBtn(a, 'basic', onCd, isFeared ? 'Fear' : null);
   }
 
   // Skills — show all states
@@ -704,8 +630,8 @@ function handleAwaitingInput({ entity, availableActions }) {
 }
 
 function selectAction(action, btn) {
-  console.log('[DEBUG] action:', action.name, 'baseDmg:', action.baseDmg, 'hits:', action.hits, 'getHits:', action.getHits);
-  console.log('[DEBUG] isUtility:', engine.isUtilityMove(action));
+  // console.log('[DEBUG] action:', action.name, 'baseDmg:', action.baseDmg, 'hits:', action.hits, 'getHits:', action.getHits);
+  // console.log('[DEBUG] isUtility:', engine.isUtilityMove(action));
   selectedAction = action;
   for (const b of $actionBtns.querySelectorAll('.action-btn')) b.classList.remove('selected');
   btn.classList.add('selected');
@@ -720,49 +646,36 @@ function selectAction(action, btn) {
 }
 
 function attachTargetListeners() {
-  console.log('[DEBUG] b4 exit 1');
   if (!selectedAction || !awaitingEntity || !engine) return;
-  console.log('[DEBUG] past exit 1');
   const isUtility = engine.isUtilityMove(selectedAction);
   const isMixed   = canTargetAllies(selectedAction);
 
-  console.log('[DEBUG] isMixed inside of attachTargetListeners:', isMixed);
-  console.log('[DEBUG] isUtility inside of attachTargetListeners:', isUtility);
-  // canTargetAllies always requires showing ally selection
-  // regardless of whether it's also a utility move
-
   if (isMixed) {
-    const allies        = engine.aliveIn(engine.getTeam(awaitingEntity));
-    const allyRowEl     = engine.isPlayerTeam(awaitingEntity) ? $playerRow : $enemyRow;
-    const enemyRowEl    = engine.isPlayerTeam(awaitingEntity) ? $enemyRow  : $playerRow;
+    const allies     = engine.aliveIn(engine.getTeam(awaitingEntity));
+    const allyCards  = getRowCards(engine.isPlayerTeam(awaitingEntity) ? 'player' : 'enemy');
+    const enemyCards = getRowCards(engine.isPlayerTeam(awaitingEntity) ? 'enemy'  : 'player');
 
-    // Show allies as green
-    for (const card of allyRowEl.querySelectorAll('.char-card')) {
-      const ally = allies.find(a => a.name === card.dataset.name);
+    for (const card of allyCards) {
+      const ally = allies.find(a => a._uid === card.dataset.uid);
       if (!ally) continue;
       card.classList.add('ally-targetable');
       card.onclick = () => confirmChoice(selectedAction, ally);
     }
 
-    // Show enemies as red only if the attack also has damage
     if (!isUtility) {
-      const reachableMap   = engine.getReachableTargetsForAll(awaitingEntity);
-      const reachable      = reachableMap.get(selectedAction.name) ?? [];
-      const reachableNames = new Set(reachable.map(e => e.name));
-      for (const card of enemyRowEl.querySelectorAll('.char-card')) {
-        const name = card.dataset.name;
-        if (!reachableNames.has(name)) continue;
+      const reachable    = engine.getReachableTargetsForAll(awaitingEntity).get(selectedAction.name) ?? [];
+      const reachableUids = new Set(reachable.map(e => e._uid));
+      for (const card of enemyCards) {
+        const target = reachable.find(e => e._uid === card.dataset.uid);
+        if (!reachableUids.has(card.dataset.uid)) continue;
         card.classList.add('targetable');
-        card.onclick = () => confirmChoice(selectedAction, reachable.find(e => e.name === name));
+        card.onclick = () => confirmChoice(selectedAction, target);
       }
     }
     return;
   }
 
   if (isUtility) {
-    console.log('[DEBUG] inflictAllies:', selectedAction.inflictAllies);
-    console.log('[DEBUG] chosen check:', selectedAction.inflictAllies?.some(e => e.target === 'chosen'));
-    console.log('[DEBUG] random check:', selectedAction.inflictAllies?.some(e => e.target === 'random'));
     const needsAllyChoice = selectedAction.healAllies?.target === 'random'
       || selectedAction.healAllies?.target === 'chosen'
       || selectedAction.inflictAllies?.some(e => e.target === 'random' || e.target === 'chosen')
@@ -776,9 +689,9 @@ function attachTargetListeners() {
     }
 
     const allies    = engine.aliveIn(engine.getTeam(awaitingEntity));
-    const allyRowEl = engine.isPlayerTeam(awaitingEntity) ? $playerRow : $enemyRow;
-    for (const card of allyRowEl.querySelectorAll('.char-card')) {
-      const ally = allies.find(a => a.name === card.dataset.name);
+    const allyCards  = getRowCards(engine.isPlayerTeam(awaitingEntity) ? 'player' : 'enemy');
+    for (const card of allyCards) {
+      const ally = allies.find(a => a._uid === card.dataset.uid);
       if (!ally) continue;
       card.classList.add('ally-targetable');
       card.onclick = () => confirmChoice(selectedAction, ally);
@@ -787,22 +700,19 @@ function attachTargetListeners() {
   }
 
   // Normal damage move — enemies only
-  const reachableMap   = engine.getReachableTargetsForAll(awaitingEntity);
-  const reachable      = reachableMap.get(selectedAction.name) ?? [];
-  const reachableNames = new Set(reachable.map(e => e.name));
-  const enemyRowEl     = engine.isPlayerTeam(awaitingEntity) ? $enemyRow : $playerRow;
-  for (const card of enemyRowEl.querySelectorAll('.char-card')) {
-    const name = card.dataset.name;
-    const hit  = reachableNames.has(name);
+  const reachable     = engine.getReachableTargetsForAll(awaitingEntity).get(selectedAction.name) ?? [];
+  const reachableUids = new Set(reachable.map(e => e._uid));
+  const enemyCards = getRowCards(engine.isPlayerTeam(awaitingEntity) ? 'enemy'  : 'player');
+  for (const card of enemyCards) {
+    const target = reachable.find(e => e._uid === card.dataset.uid);
+    const hit    = reachableUids.has(card.dataset.uid);
     card.classList.toggle('targetable', hit);
-    card.onclick = hit
-      ? () => confirmChoice(selectedAction, reachable.find(e => e.name === name))
-      : null;
+    card.onclick = hit ? () => confirmChoice(selectedAction, target) : null;
   }
 }
 
 function confirmChoice(action, target) {
-  console.log('[DEBUG] confirmChoice target:', target?.name); // add this
+  // console.log('[DEBUG] confirmChoice target:', target?.name); 
   selectedAction = null;
   awaitingEntity = null;
   for (const c of document.querySelectorAll('.char-card')) {
@@ -843,38 +753,74 @@ function handleBattleEnd({ result }) {
 // ── Hover panel ───────────────────────────────────────────────
 const $hoverPanel = document.getElementById('hover-panel');
 
+const ENTITY_DISPLAY_ATTRS = [
+  { key: "_fatedDamage",   label: "Fated DMG",    format: (v) => Math.floor(v) },
+];
+
 function showHoverPanel(entity, cardEl) {
   if (!entity || !entity.alive) { hideHoverPanel(); return; }
 
-  const stats = ['str','int','con','res','spd'];
-  const statLabels = { str:'STR', int:'INT', con:'CON', res:'RES', spd:'SPD' };
+  const stats = ['hp','str','int','con','res','spd'];
+  const statLabels = {  hp:'HP', str:'STR', int:'INT', con:'CON', res:'RES', spd:'SPD' };
 
   // Stats section
   let statsHtml = `<div class="hp-section">STATS</div>`;
   for (const stat of stats) {
-    const base = entity.baseStats[stat];
+    const threshold = 1;
+    const base = entity.leveledStats[stat];
     const cur  = Math.round(entity.getStat(stat));
-    const diff = cur - base;
+    const diff = (Math.abs(cur - base) >= threshold) ? Math.floor(cur - base) : 0;
     const cls  = diff > 0 ? 'buffed' : diff < 0 ? 'debuffed' : '';
     const sign = diff > 0 ? `<span style="color:var(--good)"> (+${diff})</span>`
                : diff < 0 ? `<span style="color:var(--danger)"> (${diff})</span>` : '';
     statsHtml += `<div class="hp-stat-row"><span>${statLabels[stat]}</span><span class="hp-stat-val ${cls}">${cur}${sign}</span></div>`;
   }
 
+  // Type resists section
+  let resistHtml = '';
+  const typeEntries = Object.entries(entity.typeResists ?? {});
+  const tagEntries  = Object.entries(entity.tagResists  ?? {});
+
+  if (typeEntries.length > 0 || tagEntries.length > 0) {
+    resistHtml = `<div class="hp-section">RESISTANCES</div>`;
+    for (const [name, val] of [...typeEntries, ...tagEntries]) {
+      const pct = Math.round((val - 1) * 100);
+      const isHeal    = val < 0;
+      const isImmune  = val === 0;
+      const isResist  = val > 0 && val < 1;
+      const isWeak    = val > 1;
+      const color = isHeal   ? 'var(--accent2)'
+                  : isImmune ? '#9b8ec4'
+                  : isResist ? 'var(--good)'
+                  : isWeak   ? 'var(--danger)'
+                  :            'var(--muted)';
+      const label = isHeal   ? `${name} (Heals)`
+                  : isImmune ? `${name} (Immune)`
+                  : isResist ? `${name} ${pct}%`
+                  : isWeak   ? `${name} +${pct}%`
+                  :            `${name}`;
+      resistHtml += `<div style="color:${color};font-size:11px">${label}</div>`;
+    }
+  }
+
   // Buffs/debuffs section
   let buffHtml = '';
   let hasBuffs = false;
+  const squashedBuffs = new Map();
   for (const [stat, mods] of entity.buffs) {
-    for (const mod of mods) {
-      if (Math.abs(mod.value) < 0.0001) continue;
-      hasBuffs = true;
-      const pct = Math.round(mod.value * 100);
-      const cls = mod.value > 0 ? 'hp-buff' : 'hp-debuff';
-      const sign = mod.value > 0 ? '+' : '';
-      buffHtml += `<div class="${cls}">${stat.toUpperCase()} ${sign}${pct}% <span style="color:var(--muted);font-size:10px">(${mod.source})</span></div>`;
+    const total = mods.reduce((sum, mod) => sum * (1 + mod.value), 1);
+    if (Math.abs(total) > 0.0001) squashedBuffs.set(stat, total - 1);
+  }
+  if (squashedBuffs.size > 0) {
+    hasBuffs = true;
+    buffHtml = `<div class="hp-section">BUFFS / DEBUFFS</div>`;
+    for (const [stat, total] of squashedBuffs) {
+      const pct  = Math.round(total * 100);
+      const cls  = total > 0 ? 'hp-buff' : 'hp-debuff';
+      const sign = total > 0 ? '+' : '';
+      buffHtml += `<div class="${cls}">${stat.toUpperCase()} ${sign}${pct}%</div>`;
     }
   }
-  if (hasBuffs) buffHtml = `<div class="hp-section">BUFFS / DEBUFFS</div>` + buffHtml;
 
   // Statuses section
   let statusHtml = '';
@@ -899,15 +845,45 @@ function showHoverPanel(entity, cardEl) {
     }
   }
 
+  let entityStatsHtml = '';
+  const visibleAttrs = ENTITY_DISPLAY_ATTRS.filter(a => 
+    entity[a.key] !== undefined && entity[a.key] !== null && entity[a.key] !== 0
+  );
+  if (visibleAttrs.length > 0) {
+    entityStatsHtml = `<div class="hp-section">SPECIAL</div>`;
+    for (const attr of visibleAttrs) {
+      const val = attr.format ? attr.format(entity[attr.key]) : entity[attr.key];
+      entityStatsHtml += `<div class="hp-stat-row">
+        <span style="color:var(--muted)">${attr.label}</span>
+        <span style="color:var(--accent2)">${val}</span>
+      </div>`;
+    }
+  }
+
+  let summonHtml = '';
+  if (engine?.gameState?.getSummonCount) {
+    const count = engine.gameState.getSummonCount(entity._uid);
+    if (count > 0) {
+      summonHtml = `<div class="hp-section">SUMMONS</div>
+        <div class="hp-stat-row">
+          <span style="color:var(--muted)">Active</span>
+          <span style="color:var(--accent2)">${count} / 5</span>
+        </div>`;
+    }
+  }
+
+
+  let lvlHtml = `<div class="hp-name">${entity.name} <span style="color:var(--muted);font-size:10px">Lv${entity.level}</span></div>`;
+
   // Shield
   const shieldHtml = entity.shield > 0
     ? `<div class="hp-section">SHIELD</div><div style="color:var(--shield)">${Math.round(entity.shield)}</div>`
     : '';
 
   $hoverPanel.innerHTML = `
-    <div class="hp-name">${entity.name}</div>
+    <div class="hp-name">${entity.name}</div> ${lvlHtml}
     <div style="color:var(--muted);font-size:11px;margin-bottom:4px">${entity.currentHp}/${entity.maxHp} HP · CR%${entity.crit.rate} CRD${entity.crit.damage}</div>
-    ${statsHtml}${buffHtml}${shieldHtml}${statusHtml}${passiveHtml}
+    ${statsHtml}${resistHtml}${buffHtml}${shieldHtml}${statusHtml}${passiveHtml}${entityStatsHtml}${summonHtml}
   `;
   $hoverPanel.style.display = 'block';
   positionHoverPanel(cardEl);
@@ -935,6 +911,18 @@ function hideHoverPanel() {
 const $moveTooltip = document.getElementById('move-tooltip');
 
 function getMoveInfo(action) {
+  if (action.hitInfo) {
+    const [dmgStr, atkStat, defStat, types, tags] = action.hitInfo;
+    return {
+      dmgStr,
+      atkStat,
+      defStat,
+      allTypes: types ?? action.types ?? [],
+      allTags:  tags  ?? action.tags  ?? [],
+    };
+  }
+
+
   // Collect damage info
   let dmgStr = '—';
   if (action.getHits) {

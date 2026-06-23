@@ -1,21 +1,29 @@
 // src/engine/Character.js
+import { passiveRegistry } from "./PassiveRegistry.js";
+
+import { statusRegistry } from "./StatusSystem.js";
 
 export class Character {
   constructor(data) {
     this.name  = data.name;
     this.level = data.level ?? 1;
     this.totalDamageDealt = 0;
+    this.damageSourceModifiers = {}; // e.g. { status: 0, aoe: 0, field: 0 }
 
 
     this._uid = Math.random().toString(36).slice(2, 8);
     this.baseStats = { ...data.stats };
+    this.leveledStats = {};
+    for (const k in this.baseStats) {
+      this.leveledStats[k] = Math.floor(this.baseStats[k] * (1+((this.level - 1) * 0.1)));
+    } 
 
     // buffs: stat -> [{ value, original, source, decayBonus }]
     // positive = buff, negative = debuff, each decays at 5% of original per turn
     this.buffs = new Map();
 
-    this.maxHp     = data.stats.hp;
-    this.currentHp = data.stats.hp;
+    this.maxHp     = this.leveledStats["hp"];
+    this.currentHp = this.maxHp;
     this.shield    = 0;
 
     this.crit = { rate: data.crit.rate, damage: data.crit.damage };
@@ -39,68 +47,94 @@ export class Character {
     this._lastAttacker       = null; // tracked for Angered (reserved)
   }
 
-  // Always use this — respects buffs, debuffs, and status-based stat modifiers
+  // Always use this -- respects buffs, debuffs, and status-based stat modifiers
   getStat(name) {
-    const base = this.baseStats[name] ?? 0;
+    const base      = this.leveledStats[name] ?? 0;
+    const scaled    = base;
+
     const mods = this.buffs.get(name) ?? [];
-    let totalMod = mods.reduce((sum, mod) => sum + mod.value, 0);
+    let totalMod = 1;
+    for (const mod of mods){
+      const val = 1 + mod.value;
+      console.log(val);
+      totalMod *= val;
+    }
+
+   // let totalMod = mods.reduce((sum, mod) => sum + mod.value, 0);
     for (const [, statusData] of this.statuses) {
       if (statusData.statModifiers?.[name] !== undefined) {
-        totalMod += statusData.statModifiers[name] * statusData.stacks;
+        totalMod *= 1 + (statusData.statModifiers[name] * statusData.stacks);
+      //totalMod += statusData.statModifiers[name] * statusData.stacks;
       }
     }
 
-    const result = Math.max(1, base * (1 + totalMod));
+    const result = Math.max(1, scaled * (totalMod));
 
-    // Ruin Engine — +10% of missing HP to STR and INT
+    // Ruin Engine
     const passiveName = this.passive?.name ?? this.passive;
     if (passiveName === "ruin_engine" && (name === "str" || name === "int")) {
       const missingHp = Math.max(0, this.maxHp - this.currentHp);
       return Math.floor(result + missingHp * 0.1);
     }
 
-    return result;
+    return name === "hp" ? Math.ceil(result) : Math.floor(result);
+  }
+
+  recomputeMaxHp() {
+    const newMax = Math.floor(this.getStat("hp"));
+    if (newMax < this.maxHp) {
+      // HP pool shrunk — clamp currentHp
+      this.currentHp = Math.min(this.currentHp, newMax);
+    }
+    this.maxHp = newMax;
   }
 
   // Add a buff or debuff. Positive = buff, negative = debuff.
-  // Wither prevents positive RES and CON buffs.
   addBuff(stat, value, source, gameState = null) {
-    if (value > 0 && (stat === "res" || stat === "con") && this.hasStatus("Wither")) {
-      return; // Wither prevents positive RES/CON buffs
+    if (value < 0) {
+      const ownPassive = passiveRegistry[this.passive?.name ?? this.passive];
+      if (ownPassive?.protectsStats?.includes(stat)) return;
+
+      const allies = gameState?.getAllies?.(this) ?? [];
+      for (const ally of allies) {
+        const allyPassive = passiveRegistry[ally.passive?.name ?? ally.passive];
+        if (allyPassive?.protectsAllies?.includes(stat)) return;
+      }
+    }
+
+    if (value > 0) {
+      for (const [statusName] of this.statuses) {
+        const def = statusRegistry[statusName];
+        if (def?.blocksPositiveBuffs?.includes(stat)) return;
+      }
     }
     if (!this.buffs.has(stat)) this.buffs.set(stat, []);
     this.buffs.get(stat).push({ value, original: value, source, decayBonus: 0 });
-    // Magituned listens to this event to mirror RES→INT
     gameState?.eventBus?.emit("on_buff_added", { target: this, stat, value, source });
+    if (stat === "hp") this.recomputeMaxHp();
   }
 
   getStatus(name) { return this.statuses.get(name) ?? null; }
   hasStatus(name) { return this.statuses.has(name); }
 
-  // source: "hit" | "status" | "field"
+  // source: "hit" | "status" | "field" | "aoe"
   // "status" bypasses shield (status damage always goes to HP directly)
   // "hit" bypasses shield when entity has Exposed
   takeDamage(amount, source = "hit", attackerName = null) {
+    const sourceMod = this.damageSourceModifiers?.[source] ?? 1;
+    if (sourceMod === 0) return 0;
+    amount = Math.floor(amount * sourceMod);
+    if (amount <= 0) return 0;
+    let dealtAmt = amount;
     this._tookDamageThisTurn = true;
-
-    // Karma Sense tracking — record who attacked this entity this turn
-    if (attackerName && source === "hit") {
-      if (!this._attackedMeThisTurn) this._attackedMeThisTurn = new Set();
-      this._attackedMeThisTurn.add(attackerName);
-    }
-
-    // Grossed reduces heal effectiveness — handled in heal()
-    // Impeccable Exterior: 50% less from status damage
-    const passiveName = this.passive?.name ?? this.passive;
-    if (source === "status" && passiveName === "impeccable_exterior") {
-      amount = Math.floor(amount * 0.5);
-    }
-
+    const curHp = this.currentHp;
     // Shield bypass: status damage always bypasses, Exposed also bypasses
     const bypassesShield = source === "status" || this.hasStatus("Exposed");
+    let shieldTaken = 0;
     if (this.shield > 0 && !bypassesShield) {
       const absorbed = Math.min(this.shield, amount);
       this.shield -= absorbed;
+      shieldTaken += absorbed
       amount -= absorbed;
     }
 
@@ -113,20 +147,27 @@ export class Character {
     ) {
       amount = this.currentHp - 1;
     }
-
     this.currentHp = Math.max(0, this.currentHp - amount);
-    if (this.currentHp === 0) this.alive = false;
-    return amount;
+    if (this.currentHp === 0) {
+      this.alive = false;
+      dealtAmt = curHp + shieldTaken;
+    }
+    return Math.max(1,Math.ceil(dealtAmt));
   }
 
-  // Heal — Grossed reduces effectiveness by 20% per stack
+  // Heal -- Grossed reduces effectiveness by 20% per stack
   // Blind loses all stacks when healed (gameState needed to unregister hooks)
   heal(amount, gameState = null) {
     const grossed = this.getStatus("Grossed");
+    const poisoned = this.getStatus("Poisoned");
+    amount = Math.floor(amount);
     if (grossed) {
       amount = Math.floor(amount * Math.max(0, 1 - 0.2 * grossed.stacks));
     }
-    this.currentHp = Math.min(this.maxHp, this.currentHp + amount);
+    if (poisoned){
+      amount = Math.floor(amount * 0.8);
+    }
+    this.currentHp = Math.floor(Math.min(this.maxHp, this.currentHp + amount));
 
     gameState?.eventBus?.emit("on_heal", { target: this, amount });
 
@@ -139,7 +180,7 @@ export class Character {
   }
 
   addShield(amount, source = null, gameState = null) {
-    this.shield += amount;
+    this.shield += Math.floor(amount);
     gameState?.eventBus?.emit("on_shield_applied", { target: this, source, amount });
   }
 

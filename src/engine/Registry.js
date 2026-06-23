@@ -4,8 +4,8 @@
 // declares its hooks here. All systems are wired through one call.
 //
 // Hook types:
-//   hitHooks   — HitPipeline hooks (pre_hit, on_hit, post_hit). Ordered, cancellable.
-//   eventHooks — EventBus hooks. Broadcast reactions, unordered, no cancellation.
+//   hitHooks   -- HitPipeline hooks (pre_hit, on_hit, post_hit). Ordered, cancellable.
+//   eventHooks -- EventBus hooks. Broadcast reactions, unordered, no cancellation.
 //
 // To add a future system, add its hook type key here and handle it in
 // registerHooks / unregisterHooks. Nothing else needs to change.
@@ -29,14 +29,12 @@ export function registerHooks(effectName, entity, systems, gameState, kind = "st
   const id = makeId(effectName, entity.name, entity._uid);
   const { pipeline, eventBus } = systems;
 
-  // Pipeline hooks
-  for (const [phase, handler] of Object.entries(def.hitHooks ?? {})) {
-    pipeline.register(phase, id, (ctx) => handler(ctx, entity, gameState));
+  for (const [phase, fn] of Object.entries(def.hitHooks ?? {})) {
+    pipeline.register(phase, id, suppressible(entity, (ctx) => fn(ctx, entity, gameState)));
   }
 
-  // EventBus hooks
-  for (const [event, handler] of Object.entries(def.eventHooks ?? {})) {
-    eventBus.on(event, id, (ctx) => handler(ctx, entity, gameState));
+  for (const [event, fn] of Object.entries(def.eventHooks ?? {})) {
+    eventBus.on(event, id, suppressible(entity, (ctx) => fn(ctx, entity, gameState)));
   }
 
   // Future systems: add new hook types here
@@ -78,4 +76,11 @@ export function unregisterEntity(entity, systems) {
   if (passiveName) {
     unregisterHooks(passiveName, entity, systems);
   }
+}
+
+function suppressible(entity, fn) {
+  return (ctx, ...args) => {
+    if (entity.hasStatus("Suppressed")) return;
+    return fn(ctx, ...args);
+  };
 }

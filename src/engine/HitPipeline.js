@@ -1,9 +1,9 @@
 // src/engine/HitPipeline.js
 //
 // Phases:
-//   pre_hit  — cancel or redirect the hit (Barrier, Nimble)
-//   on_hit   — modify damage or crit before calculation (Staggered, Flash Power)
-//   post_hit — react after damage lands (Counter, Hot Spot, elemental removals)
+//   pre_hit  -- cancel or redirect the hit (Barrier, Nimble)
+//   on_hit   -- modify damage or crit before calculation (Staggered, Flash Power)
+//   post_hit -- react after damage lands (Counter, Hot Spot, elemental removals)
 
 export class HitPipeline {
   constructor() {

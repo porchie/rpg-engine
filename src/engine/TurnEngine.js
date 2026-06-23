@@ -18,11 +18,11 @@ export class TurnEngine {
     this.globalTurn = 0;
     this.log        = [];
 
-    // AI toggles — set to false to require player input for that team
+    // AI toggles -- set to false to require player input for that team
     this.playerAI = true;
     this.enemyAI  = true;
 
-    // Pending player input — resolved externally when player makes a choice
+    // Pending player input -- resolved externally when player makes a choice
     this._inputResolve = null;
 
     this.pipeline = new HitPipeline();
@@ -37,10 +37,15 @@ export class TurnEngine {
     gameState.recentKills  = new Map();
 
     gameState.getEnemies  = (entity) => this.aliveIn(this.getEnemyTeam(entity));
+    gameState.getEnemiesAll = (entity) => this.getEnemyTeam(entity);
     gameState.getAllies    = (entity) => this.aliveIn(this.getTeam(entity));
     gameState.getAlliesAll = (entity) => this.getTeam(entity);
     gameState.spawnEntity = (data, team) => this.spawnEntity(data, team);
     gameState.rollChance = (roller, chance) => this.rollChance(roller, chance);
+    gameState.isPlayerTeam = (entity) => this.isPlayerTeam(entity);
+    gameState.getSummonCount = (ownerUid) => this.getSummonCount(ownerUid);
+    gameState.animDelay = (ms) => Promise.resolve(); // UI overrides this
+
 
     for (const entity of this.allEntities()) {
       registerEntity(entity, this.systems, this.gameState);
@@ -55,7 +60,7 @@ export class TurnEngine {
   }
 
   // ---------------------------------------------------------------
-  // Player input — called by UI to resolve a pending pickAction
+  // Player input -- called by UI to resolve a pending pickAction
   // choice: { action, target }
   // ---------------------------------------------------------------
   submitPlayerChoice(choice) {
@@ -87,11 +92,24 @@ export class TurnEngine {
     return result;
   }
 
+  getSummonCount(ownerUid) {
+    const all = [...(this.teams.player ?? []), ...(this.teams.enemy ?? [])];
+    return all.filter(e => e._isSummon && e._owner === ownerUid && e.alive).length;
+  }
+
   spawnEntity(entityData, team) {
+
+    if (entityData._owner && this.getSummonCount(entityData._owner) >= 5) {
+      console.log(`  [SUMMON] Cap reached for ${entityData._owner} - blocked`);
+      return null;
+    }
+
     const entity = entityData instanceof Character
       ? entityData
       : new Character(entityData);
-
+      
+    entity._isSummon = entityData._isSummon ?? entity._isSummon ?? false;
+    entity._owner = entityData._owner ?? entity._owner ?? "000000";
     this.teams[team].push(entity);
     registerEntity(entity, this.systems, this.gameState);
     this.triggerSystem.register(entity);
@@ -181,7 +199,7 @@ export class TurnEngine {
   // ---------------------------------------------------------------
 
   rollCrit(attacker, target, attack) {
-    if (attack.guaranteedCrit?.(attacker, target)) return true;
+    if (attack.guaranteedCrit?.(attacker, target, this.gameState)) return true;
     if (target.hasStatus("Staggered")) return true;
 
     let rate = attacker.crit.rate;
@@ -189,7 +207,7 @@ export class TurnEngine {
     const valiant    = attacker.getStatus("Valiant");
     const vulnerable = target.getStatus("Vulnerable");
     if (valiant)    rate += valiant.stacks * 10;
-    if (vulnerable) rate += vulnerable.stacks * 25;
+    if (vulnerable) rate += vulnerable.stacks * 10;
 
     const lucky   = attacker.getStatus("Lucky");
     const unlucky = attacker.getStatus("Unlucky");
@@ -241,7 +259,7 @@ export class TurnEngine {
   // Execute a single attack against one target with a resolved hit list
   // ---------------------------------------------------------------
 
-  executeAttack(attacker, attack, target, hits) {
+  async executeAttack(attacker, attack, target, hits) {
     const hasExplicitHits = typeof attack.getHits === "function" || attack.hits != null;
 
     for (const hit of hits) {
@@ -264,14 +282,21 @@ export class TurnEngine {
           attacker, target, this.gameState
         )
       );
+      
+      const isAoe = ["all", "row", "splash"].includes(attack.targeting?.scope ?? attack.targeting);
+      const dmgSource = isAoe ? "aoe" : "hit";
+      const taken = target.takeDamage(ctx.damage, dmgSource, attacker.name);
+      attacker.totalDamageDealt += taken;
 
-      target.takeDamage(ctx.damage, "hit", attacker.name);
-      attacker.totalDamageDealt += ctx.damage;
+      await this.gameState.animDelay?.(ctx.isCrit 
+        ? (this.gameState.critDelay ?? 350) 
+        : (this.gameState.hitDelay  ?? 150)
+      );
 
       ctx.log.forEach(m => this.print(`  ${m}`));
       const shieldStr = target.shield > 0 ? ` Shield:${Math.round(target.shield)}` : "";
       this.print(
-        `  ${attacker.name} hits ${target.name} for ${ctx.damage}` +
+        `  ${attacker.name} hits ${target.name} for ${taken}` +
         `${ctx.isCrit ? " (CRIT!)" : ""}` +
         ` [${target.currentHp}/${target.maxHp} HP${shieldStr}]`
       );
@@ -286,10 +311,10 @@ export class TurnEngine {
       }
 
       this.eventBus.emit("on_damage_dealt", {
-        attacker, target, attack: hit, damage: ctx.damage, isCrit: ctx.isCrit
+        attacker, target, attack: hit, damage: taken, isCrit: ctx.isCrit
       });
       this.eventBus.emit("on_damage_taken", {
-        attacker, target, attack: hit, damage: ctx.damage, isCrit: ctx.isCrit
+        attacker, target, attack: hit, damage: taken, isCrit: ctx.isCrit
       });
 
       if (hasExplicitHits && hit.inflicts) {
@@ -313,7 +338,7 @@ export class TurnEngine {
           const pendingHits = typeof pending.attack.getHits === "function"
             ? pending.attack.getHits(pending.actor, pendingTarget, this.gameState)
             : pending.attack.hits ?? [pending.attack];
-          this.executeAttack(pending.actor, pending.attack, pendingTarget, pendingHits);
+          await this.executeAttack(pending.actor, pending.attack, pendingTarget, pendingHits);
         }
       }
 
@@ -333,10 +358,10 @@ export class TurnEngine {
   }
 
   // ---------------------------------------------------------------
-  // Execute an action — resolves targeting then calls executeAttack
+  // Execute an action -- resolves targeting then calls executeAttack
   // ---------------------------------------------------------------
 
-  executeAction(attacker, attack, overrideTarget = null) {
+  async executeAction(attacker, attack, overrideTarget = null) {
     const enemies = this.aliveIn(this.getEnemyTeam(attacker));
 
     if (this.isUtilityMove(attack)) {
@@ -346,7 +371,7 @@ export class TurnEngine {
         const { name, payload } = attack.emitsEvent;
         this.eventBus.emit(name, payload(attacker));
       }
-      this.applyActionEffects(attacker, attack, attacker, [], overrideTarget);
+      await this.applyActionEffects(attacker, attack, attacker, [], overrideTarget);
       this.eventBus.emit("on_action", { attacker, attack, isUtility: true });
       return;
     }
@@ -368,7 +393,7 @@ export class TurnEngine {
       if (attack.emitsEvent) {
         this.eventBus.emit(attack.emitsEvent.name, attack.emitsEvent.payload(attacker));
       }
-      this.applyActionEffects(attacker, attack.allyEffect, primary, [], primary);
+      await this.applyActionEffects(attacker, attack.allyEffect, primary, [], primary);
       return;
     }
 
@@ -381,7 +406,7 @@ export class TurnEngine {
 
     for (const { target, hits } of hitList) {
       if (!this.isAlive(target)) continue;
-      this.executeAttack(attacker, attack, target, hits);
+      await this.executeAttack(attacker, attack, target, hits);
 
       if (!this.isAlive(target)) {
         this.eventBus.emit("on_ko", { target, attacker });
@@ -399,14 +424,14 @@ export class TurnEngine {
 
     const dmgThisAction = attacker.totalDamageDealt - (attacker._dmgBeforeAction ?? 0);
     attack.onHit?.(attacker, primary, this.gameState, dmgThisAction);
-    this.applyActionEffects(attacker, attack, primary, hitList);
+    await this.applyActionEffects(attacker, attack, primary, hitList);
   }
 
   // ---------------------------------------------------------------
   // All post-hit non-damage effects
   // ---------------------------------------------------------------
 
-  applyActionEffects(attacker, attack, primary, hitList, chosenAlly = null) {
+  async applyActionEffects(attacker, attack, primary, hitList, chosenAlly = null) {
     if (attack.fieldEffect) {
       const effect = typeof attack.fieldEffect === "function"
         ? attack.fieldEffect(attacker, this.gameState)
@@ -426,11 +451,13 @@ export class TurnEngine {
 
     if (attack.inflictEnemies) {
       const enemies = this.aliveIn(this.getEnemyTeam(attacker));
-      for (const { status, stacks, target: targetScope } of attack.inflictEnemies) {
+      for (const { status, stacks, target: targetScope, chance } of attack.inflictEnemies) {
         const targets = targetScope === "all" ? enemies : [enemies[0]].filter(Boolean);
         for (const t of targets) {
-          applyStatus(t, status, stacks, this.gameState);
-          this.print(`  ${t.name} is inflicted with ${status} (${stacks})`);
+          if (chance === undefined || this.rollChance(attacker, chance)) {
+            applyStatus(t, status, stacks, this.gameState);
+            this.print(`  ${t.name} is inflicted with ${status} (${stacks})`);
+          }
         }
       }
     }
@@ -488,6 +515,7 @@ export class TurnEngine {
       for (const t of targets) {
         t.heal(healAmount, this.gameState);
         this.print(`  ${t.name} healed for ${healAmount} HP [${t.currentHp}/${t.maxHp}]`);
+        await this.gameState.animDelay?.(this.gameState.hitDelay  ?? 150);
       }
     }
 
@@ -505,6 +533,7 @@ export class TurnEngine {
           : (base ?? 0) + (stat ? attacker.getStat(stat) * (statMult ?? 1) : 0);
         t.addShield(shieldAmount, attacker, this.gameState);
         this.print(`  ${t.name} gains ${Math.round(shieldAmount)} shield`);
+        await this.gameState.animDelay?.(this.gameState.hitDelay  ?? 150);
       }
     }
 
@@ -539,7 +568,7 @@ export class TurnEngine {
   }
 
   // ---------------------------------------------------------------
-  // AI — picks best action. When AI is off for a team, returns a
+  // AI -- picks best action. When AI is off for a team, returns a
   // Promise that resolves when submitPlayerChoice() is called.
   // ---------------------------------------------------------------
 
@@ -553,7 +582,7 @@ export class TurnEngine {
         || available.skills.length > 0
         || available.special !== null;
 
-      // No valid actions (e.g. Fear + Silenced) — skip without waiting
+      // No valid actions (e.g. Fear + Silenced) -- skip without waiting
       if (!hasAny) return null;
 
       // Check at least one action has a reachable target or is a utility move
@@ -589,7 +618,7 @@ export class TurnEngine {
     const isSilenced = entity.hasStatus("Silenced");
     const isFeared   = entity.hasStatus("Fear");
     const actions = {
-      basicAttacks: isFeared ? [] : entity.basicAttacks,
+      basicAttacks: isFeared ? [] : entity.basicAttacks.filter(a => (a.currentCd ?? 0) === 0),
       skills: isSilenced ? [] : (entity.skills ?? []).filter(s => (s.currentCd ?? 0) === 0),
       special: (
         !isSilenced &&
@@ -650,12 +679,6 @@ export class TurnEngine {
 
     if (available.length === 0) return null;
 
-    if (entity.hasStatus("Confused")) {
-      const action = available[Math.floor(Math.random() * available.length)];
-      const target = enemies[Math.floor(Math.random() * enemies.length)];
-      return { action, target };
-    }
-
     const utilityMoves = available.filter(a => this.isUtilityMove(a));
     const damageMoves  = available.filter(a => !this.isUtilityMove(a));
 
@@ -712,8 +735,35 @@ export class TurnEngine {
       });
   }
 
+
+
+// Add this helper method to TurnEngine:
+applyActionCosts(entity, action) {
+  entity._lastActionType = entity.skills?.includes(action) ? "skill"
+    : action === entity.special ? "special"
+    : "basic";
+
+  if (entity.basicAttacks?.includes(action) && action.cooldown) {
+    action.currentCd = action.cooldown + 1;
+  }
+
+  if (entity.skills?.includes(action)) {
+    if (action.cooldown) action.currentCd = action.cooldown + 1;
+    action.hasBeenUsed = true;
+    this.eventBus.emit("on_skill_used", { entity, skill: action });
+  }
+
+  if (entity.special && action === entity.special) {
+    if (entity.special.cooldown) {
+      entity.special.currentCd = entity.special.cooldown + 1;
+      this.print(`  [CD] ${entity.name}: ${entity.special.name} on cooldown for ${entity.special.cooldown} turns`);
+    }
+    this.triggerSystem.resetAfterUse(entity);
+  }
+}
+
   // ---------------------------------------------------------------
-  // Main loop — async to support player input
+  // Main loop -- async to support player input
   // ---------------------------------------------------------------
 
   async run(maxTurns = 50) {
@@ -760,10 +810,6 @@ export class TurnEngine {
 
         const { action, target: pickedTarget } = picked;
 
-        if (entity.hasStatus("Confused")) {
-          this.print(`${entity.name} is confused and acts randomly!`);
-        }
-
         if (entity.hasStatus("Blind")) {
           const missChance = entity.getStatus("Blind").stacks * 10;
           if (Math.random() * 100 < missChance) {
@@ -774,60 +820,40 @@ export class TurnEngine {
           }
         }
 
-        this.executeAction(entity, action, pickedTarget);
+        await this.executeAction(entity, action, pickedTarget);
+        this.applyActionCosts(entity, action);
 
-        entity._lastActionType = entity.skills?.includes(action) ? "skill"
-          : action === entity.special ? "special"
-          : "basic";
-
-        if (entity.hasStatus("Haste") && this.isAlive(entity)) {
-          this.print(`  ${entity.name} acts again! (Haste)`);
-          tryReduceStacks(entity, "Haste", 1, "condition", this.gameState);
-          this.gameState._extraActionTurn = true; // Honorable: can't be targeted
-          const hastePicked = await this.pickAction(entity);
-          if (hastePicked) this.executeAction(entity, hastePicked.action, hastePicked.target);
-          this.gameState._extraActionTurn = false;
-        }
 
         if (
           entity.hasStatus("Follow-up") &&
           this.isAlive(entity) &&
           entity.basicAttacks.includes(action)
         ) {
-          this.print(`  ${entity.name} follows up! (Follow-up)`);
-          const followUp = entity.basicAttacks[0];
-          if (followUp) {
-            this.gameState._extraActionTurn = true; // Honorable: can't be targeted
-            const followEnemies = this.aliveIn(this.getEnemyTeam(entity))
-              .filter(e => !(e.passive === "honorable" || e.passive?.name === "honorable"));
-            this.gameState._extraActionTurn = false;
-            const followTarget = selectPrimaryTarget(entity, followUp, followEnemies.length > 0 ? followEnemies : this.aliveIn(this.getEnemyTeam(entity)));
-            if (followTarget) this.executeAction(entity, followUp, followTarget);
-          }
-          entity.statuses.delete("Follow-up");
-          if (this.gameState.systems) {
-            this.gameState.systems.pipeline.unregister(`Follow-up__${entity.name}_${entity._uid}`);
-            this.gameState.systems.eventBus.off(`Follow-up__${entity.name}_${entity._uid}`);
+          for (let f = 0; entity.hasStatus("Follow-up") && f < 3; f++){
+            this.print(`  ${entity.name} follows up! (Follow-up)`);
+            const followUp = entity.basicAttacks[0];
+            if (followUp) {
+              const followEnemies = this.aliveIn(this.getEnemyTeam(entity));
+              const followTarget = selectPrimaryTarget(entity, followUp, followEnemies.length > 0 ? followEnemies : this.aliveIn(this.getEnemyTeam(entity)));
+              if (followTarget) await this.executeAction(entity, followUp, followTarget);
+              tryReduceStacks(entity,"Follow-up", 1, "condition", this.gameState);
+            }
           }
         }
-
+  
+        if (entity.hasStatus("Haste") && this.isAlive(entity)) {
+          this.print(`  ${entity.name} acts again! (Haste)`);
+          tryReduceStacks(entity, "Haste", 1, "condition", this.gameState);
+          const hastePicked = await this.pickAction(entity);
+          if (hastePicked) {
+            await this.executeAction(entity, hastePicked.action, hastePicked.target);
+            this.applyActionCosts(entity, hastePicked.action);  
+            this.gameState.totalActions = (this.gameState.totalActions ?? 0) + 1;
+            this.eventBus.emit("on_action_taken", { entity, action: hastePicked.action });
+          }
+        }
         this.gameState.totalActions = (this.gameState.totalActions ?? 0) + 1;
         this.eventBus.emit("on_action_taken", { entity, action });
-
-        if (entity.skills?.includes(action)) {
-          if (action.cooldown) action.currentCd = action.cooldown + 1;
-          action.hasBeenUsed = true;
-          this.eventBus.emit("on_skill_used", { entity, skill: action });
-        }
-
-        if (entity.special && action === entity.special) {
-          if (entity.special.cooldown) {
-            entity.special.currentCd = entity.special.cooldown + 1;
-            this.print(`  [CD] ${entity.name}: ${entity.special.name} on cooldown for ${entity.special.cooldown} turns`);
-          }
-          this.triggerSystem.resetAfterUse(entity);
-        }
-
         this.eventBus.emit("on_entity_turn_end", { entity });
       }
 
@@ -837,7 +863,19 @@ export class TurnEngine {
         if (!this.isAlive(entity)) continue;
 
         if (!entity.hasStatus("Tired")) {
+
+          for (const attack of entity.basicAttacks ?? []) {
+            if ((attack.currentCd ?? 0) > 0) {
+              attack.currentCd--;
+              if (attack.currentCd === 0) {
+                this.print(`  [CD] ${entity.name}: ${attack.name} is ready!`);
+              }
+            }
+          }
+
+
           for (const skill of entity.skills ?? []) {
+
             if (skill.currentCd > 0) {
               skill.currentCd--;
               if (skill.currentCd > 0) {
@@ -847,6 +885,7 @@ export class TurnEngine {
               }
             }
           }
+          
           if (entity.special?.currentCd > 0) {
             entity.special.currentCd--;
             if (entity.special.currentCd === 0) {
@@ -856,20 +895,6 @@ export class TurnEngine {
         }
 
         processTurnEnd(entity, this.gameState);
-        entity._attackedMeThisTurn = new Set();
-
-        if (entity.hasStatus("Diseased")) {
-          const stacks = entity.getStatus("Diseased").stacks;
-          const spread = Math.floor(stacks / 2);
-          if (spread > 0) {
-            const allies = this.aliveIn(this.getTeam(entity)).filter(a => a !== entity);
-            if (allies.length > 0) {
-              const target = allies[Math.floor(Math.random() * allies.length)];
-              applyStatus(target, "Diseased", spread, this.gameState);
-              this.print(`  [DISEASED] ${entity.name} spreads ${spread} stacks to ${target.name}!`);
-            }
-          }
-        }
       }
 
       this.gameState.fieldEffects = this.gameState.fieldEffects.filter(effect => {
@@ -882,6 +907,19 @@ export class TurnEngine {
           }
         }
         return true;
+      });
+      // this.teams.player = this.teams.player.filter(e => e.alive || !e._isSummon);
+      // this.teams.enemy  = this.teams.enemy.filter(e => e.alive  || !e._isSummon);
+
+      this.teams.player = this.teams.player.filter(e => {
+        const remove = !e.alive && e._isSummon;
+        if (remove) console.log(`[CLEANUP] Removing dead summon: ${e.name}`);
+        return !remove;
+      });
+      this.teams.enemy = this.teams.enemy.filter(e => {
+        const remove = !e.alive && e._isSummon;
+        if (remove) console.log(`[CLEANUP] Removing dead summon: ${e.name}`);
+        return !remove;
       });
 
       this.printStatuses();

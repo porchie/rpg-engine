@@ -4,14 +4,14 @@ import { statusRegistry } from "./StatusSystem.js";
 import { passiveRegistry } from "./PassiveRegistry.js";
 
 // ---------------------------------------------------------------
-// resolveSource — apply the pos/neg/zero rule to one source's multipliers
+// resolveSource -- apply pos/neg/zero rule to one source's multipliers
 // Rules (per source):
-//   - Zero beats everything → return 0
+//   - Zero beats everything -> return 0
 //   - Take highest positive (>1) and lowest resistance (0 < x < 1) separately
-//   - Negative means heal — take lowest (most healing)
+//   - take lowest (most healing)
 //   - All three are multiplied together
 // ---------------------------------------------------------------
-function resolveSource(multipliers) {
+export function resolveSource(multipliers) {
   if (multipliers.length === 0) return 1;
   if (multipliers.some(m => m === 0)) return 0;
 
@@ -51,14 +51,12 @@ function collectSources(attack, attacker, defender, gameState) {
   const sources = [];
   const { types, tags } = attack;
 
-  // --- DEFENDER SIDE ---
+  // DEFENDER SIDE 
 
-  // 1. Inherent type/tag resistances
   sources.push(
     getRelevantMultipliers(defender.typeResists, defender.tagResists, types, tags)
   );
 
-  // 2. Status damage modifiers (type/tag based)
   for (const [statusName] of defender.statuses) {
     const def = statusRegistry[statusName];
     if (!def?.damageModifiers) continue;
@@ -67,8 +65,6 @@ function collectSources(attack, attacker, defender, gameState) {
     );
   }
 
-  // 3. Flat damage multipliers from statuses (apply to ALL damage regardless of type/tag)
-  //    e.g. Leadskin 0.1x, Exposed 1.25x
   for (const [statusName] of defender.statuses) {
     const def = statusRegistry[statusName];
     if (def?.flatDamageMultiplier !== undefined) {
@@ -76,8 +72,7 @@ function collectSources(attack, attacker, defender, gameState) {
     }
   }
 
-  // 4. Stat source modifiers — based on the attack's atkStat (Glimmer, Shimmer)
-  //    e.g. Glimmer: { str: 2.0, int: 0.5 } — 100% more from STR, 50% less from INT
+  // for glim and shim
   for (const [statusName] of defender.statuses) {
     const def = statusRegistry[statusName];
     if (!def?.statSourceModifiers) continue;
@@ -88,12 +83,11 @@ function collectSources(attack, attacker, defender, gameState) {
     if (mults.length > 0) sources.push(mults);
   }
 
-  // 5. Cursed + Unlucky: additional 70% more damage from all sources
+  // curse+unluck
   if (defender.hasStatus("Cursed") && defender.hasStatus("Unlucky")) {
-    sources.push([1.7]);
+    sources.push([1.75]);
   }
 
-  // 6. Defender's passive incoming damage modifiers
   const defPassiveName = defender.passive?.name ?? defender.passive;
   if (defPassiveName) {
     const defPassive = passiveRegistry[defPassiveName];
@@ -103,9 +97,7 @@ function collectSources(attack, attacker, defender, gameState) {
     }
   }
 
-  // --- ATTACKER SIDE ---
-
-  // 7. Attacker's passive outgoing damage modifiers
+//attackers
   const atkPassiveName = attacker.passive?.name ?? attacker.passive;
   if (atkPassiveName) {
     const atkPassive = passiveRegistry[atkPassiveName];
@@ -115,7 +107,7 @@ function collectSources(attack, attacker, defender, gameState) {
     }
   }
 
-  // 8. Attacker status outgoing modifiers
+
   for (const [statusName] of attacker.statuses) {
     const def = statusRegistry[statusName];
     if (!def?.outgoingDamageModifiers) continue;
@@ -124,16 +116,14 @@ function collectSources(attack, attacker, defender, gameState) {
     );
   }
 
-  // 9. Attacker temp modifiers (Tranquility bonus etc.)
   for (const mod of attacker.tempModifiers) {
     if (mod.types || mod.tags) {
       sources.push(getRelevantMultipliers(mod.types ?? {}, mod.tags ?? {}, types, tags));
     }
   }
 
-  // --- FIELD EFFECTS ---
 
-  // 10. Active field effects
+
   for (const effect of gameState.fieldEffects ?? []) {
     if (!effect.damageModifiers) continue;
     sources.push(
@@ -144,11 +134,13 @@ function collectSources(attack, attacker, defender, gameState) {
   return sources;
 }
 
-// Elasticity (Voidpest passive) — all multiplier sources apply twice
+// for elasticity, voidpest
 function applyElasticity(sources, attacker, defender) {
   const defPassive = defender.passive?.name ?? defender.passive;
   const atkPassive = attacker.passive?.name ?? attacker.passive;
   if (defPassive === "elasticity" || atkPassive === "elasticity") {
+    console.log("elastic!");
+    console.log([...sources, ...sources]);
     return [...sources, ...sources]; // every source counted twice
   }
   return sources;
@@ -159,14 +151,12 @@ export function calculateDamage(attack, attacker, defender, gameState) {
   const atkStat = resolveStatExpression(attacker, attack.atkStat) * (attack.atkStatMult ?? 1);
   const defStat = resolveStatExpression(defender,  attack.defStat) * (attack.defStatMult ?? 1);
 
-  // Base formula — skipStatRatio sets ratio to 1 (for flat damage like Nullish Gaze)
+  // some bypass
   const statRatio = attack.skipStatRatio ? 1 : (atkStat / defStat);
   let base = ((level - 1) / 10 + 1) * attack.baseDmg * statRatio;
 
-  // Pre-multiplier base damage additions
   if (attack.preMult) base += attack.preMult;
 
-  // Tranquility baseDmgMultiplier
   for (const mod of attacker.tempModifiers) {
     if (mod.baseDmgMultiplier) {
       base *= mod.baseDmgMultiplier;
@@ -176,30 +166,18 @@ export function calculateDamage(attack, attacker, defender, gameState) {
     }
   }
 
-  // Resolve all multiplier sources (Elasticity doubles them all)
   const rawSources = collectSources(attack, attacker, defender, gameState);
   const sources    = applyElasticity(rawSources, attacker, defender);
   let totalMultiplier = sources.reduce((acc, mults) => acc * resolveSource(mults), 1);
 
-  // Karma Sense (Monk passive) — 1.5x damage to any enemy who attacked you this turn
-  const passiveName = attacker.passive?.name ?? attacker.passive;
-  if (passiveName === "karma_sense" && defender._attackedMeThisTurn?.has(attacker.name)) {
-    totalMultiplier *= 1.5;
-  }
-
-  // Burning Frenzy (Arsonist passive) — 25% more Fire damage to Burning targets
-  const defPassiveName2 = attacker.passive?.name ?? attacker.passive;
-  if (defPassiveName2 === "burning_frenzy" && defender.hasStatus("Burning") && attack.types?.includes("Fire")) {
-    totalMultiplier *= 1.25;
-  }
-
   let damage = base * totalMultiplier;
 
-  // Crits last — base CRD + per-attack bonus
+  const vulnStacks = defender.getStatus("Vulnerable")?.stacks ?? 0;
+  const valStacks = attacker.getStatus("Valiant")?.stacks ?? 0;
   if (attack.isCrit) {
-    const crd = attacker.crit.damage + (attack.critDamageBonus ?? 0);
+    const crd = attacker.crit.damage + (attack.critDamageBonus ?? 0) + (25 * vulnStacks) + (25 * valStacks);
     damage *= 1 + (crd / 100);
   }
 
-  return damage;
+  return Math.floor(damage);
 }

@@ -1,5 +1,5 @@
 // src/engine/CharacterLoader.js
-// Browser-compatible — uses fetch instead of readFileSync
+// Browser-compatible -- uses fetch instead of readFileSync
 
 import { attackRegistry } from "../data/attacks.js";
 import { Character }      from "./Character.js";
@@ -29,7 +29,11 @@ export async function loadCharacter(idOrConfig, extraOverrides = {}) {
   if (!data) throw new Error(`[CharacterLoader] Unknown character: "${id}"`);
 
   const charData    = { ...data, ...merged };
-  const basicAttacks = (charData.basicAttacks ?? []).map(key => resolveAttack(key));
+  const basicAttacks = (charData.basicAttacks ?? []).map(key => {
+    const attack = resolveAttack(key);
+    if (attack.cooldown) attack.currentCd = 0;
+    return attack;
+  });
   const skills       = (charData.skills ?? []).map(entry => {
     const key        = typeof entry === "string" ? entry : entry.id;
     const cdOverride = typeof entry === "object"  ? entry.cooldown : undefined;
@@ -45,7 +49,7 @@ export async function loadCharacter(idOrConfig, extraOverrides = {}) {
   }
 
   return new Character({
-    name: charData.name, level: charData.level ?? 1,
+    name: charData.name, level: extraOverrides.level ?? charData.level ?? 1,
     stats: charData.stats, crit: charData.crit,
     typeResists: charData.typeResists ?? {},
     tagResists:  charData.tagResists  ?? {},
